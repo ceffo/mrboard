@@ -12,6 +12,7 @@ const (
     ReviewerCommented                              // left comments; ball in author's court
     ReviewerReReviewRequested                      // author re-requested; ball in reviewer's court
     ReviewerApproved                               // approved (terminal unless revoked)
+    ReviewerRequestedChanges                       // asked for changes; ball in author's court
 )
 ```
 
@@ -27,6 +28,9 @@ these conditions in order — the first match wins:
 | Last "requested review from @X" note timestamp > reviewer's last comment | `ReReviewRequested` |
 | otherwise (reviewer's last comment is the most recent activity) | `Commented` |
 
+Comments in a **resolved** thread are ignored for state derivation (they no longer hold the MR in
+the author's court) but still make their author a participant (see `Participants` below).
+
 "Reviewer has never commented" takes priority over the re-review check: GitLab
 emits the identical "requested review from @X" note both when a reviewer is
 first assigned and when the author genuinely re-requests review, so a request
@@ -41,6 +45,7 @@ Draft toggle note to match: `"marked as ready"`
 |---|---|
 | `NotStarted` | earliest "requested review from @X" note (proxy for when the reviewer was assigned); falls back to the MR's `CreatedAt` if no such note was recorded |
 | `Commented` | the reviewer's last comment timestamp |
+| `RequestedChanges` | kept from the derived state (see below) |
 | `ReReviewRequested` | the latest "requested review from @X" note; falls back to the MR's `CreatedAt` if none |
 | `Approved` | zero (see `ApprovedAt` instead) |
 
@@ -48,8 +53,26 @@ Both the earliest and latest "requested review" note timestamps are tracked per 
 reviewer can be re-pinged more than once before ever commenting — in that case `WaitingSince`
 uses the *first* note (when their obligation started), not the most recent nudge.
 
+### Reported review state
+
+The GraphQL read also fetches each reviewer's own review state from GitLab
+(`mergeRequestInteraction.reviewState`), and `ApplyReportedStates` lays it over the derived state:
+
+| GitLab `reviewState` | State |
+|---|---|
+| `REVIEWED` (a review submitted with "Comment") | `Commented` |
+| `REQUESTED_CHANGES` | `RequestedChanges` |
+| `UNREVIEWED`, `REVIEW_STARTED` | `ReReviewRequested` if the derived state shows a past review, otherwise `NotStarted` |
+| `APPROVED`, `UNAPPROVED` | the derived state: the approved-by set is the authority on approvals |
+
+An `Approved` reviewer is never overridden. GitLab resets a reviewer to `UNREVIEWED` when the
+author re-requests their review, which is what moves them to `ReReviewRequested`. `WaitingSince`
+keeps the derived timestamp. The REST read has no reported state and keeps the derived one.
+
 Active reviewers = those in the MR's formal **Reviewers** field only.
-Commenters not in that field are ignored for phase computation.
+Commenters not in that field are ignored for phase computation, but are recorded in
+`MergeRequest.Participants` (`DeriveParticipants`): everyone who commented, approved or requested
+changes, in any thread, plus everyone whose approval stands, sorted by username.
 
 ## MRPhase
 
@@ -67,13 +90,17 @@ const (
 ### Phase classification rules (evaluated in order)
 
 1. `PhaseDraft` — if GitLab `draft: true`
-2. `PhaseReadyToMerge` (labeled "Approved" in the TUI) — if there is at least one designated
+2. `PhaseNeedsAuthorAction` — if ANY active reviewer is `RequestedChanges` (an MR whose changes
+   were requested is never approved, whatever its approvals)
+3. `PhaseReadyToMerge` (labeled "Approved" in the TUI) — if there is at least one designated
    **Approver** among the reviewers and every one of them has approved
-3. `PhaseNeedsAuthorAction` — if ANY active reviewer is `Commented`
-4. `PhaseNeedsReview` — otherwise (all reviewers are NotStarted or ReReviewRequested, no
-   reviewers, or there are no designated Approvers at all)
+4. `PhaseNeedsAuthorAction` — if ANY active reviewer is `Commented`
+5. `PhaseReadyToMerge` — if there are no designated Approvers and at least one reviewer has
+   approved. GitLab would let such an MR merge with no approval; the team waits for one.
+6. `PhaseNeedsReview` — otherwise (no reviewer approved yet, no reviewers, or some designated
+   Approvers have not approved)
 
-Rule 3 takes precedence over rule 4 in mixed states (some commented, some re-requested).
+Rule 4 takes precedence over rule 5 in mixed states (some commented, some re-requested).
 `detailed_merge_status` does not gate this classification — it only tints an Approved card green
 (mergeable) or red (something still blocks it); see `DetailedMergeStatus` below.
 
@@ -139,6 +166,8 @@ type MergeRequest struct {
 
     ReviewerSource bool // true when this MR came only from a reviewer-source fetch
 
+    Participants []Participant // who commented, approved or requested changes; see ReviewerState
+
     IssueType string // populated asynchronously; "" means not yet fetched or no linked ticket
 }
 
@@ -184,25 +213,39 @@ gating is applied at render time rather than by clearing `WaitingSince` for non-
 rules can change without bumping the MR's `UpdatedAt`) — zeroing the field would permanently lose
 it for a reviewer later promoted to approver.
 
-## Roles, visibility and attention
+## Point of view: roles, concerns and lanes
 
-Defined in `internal/domain/attention.go` (see `docs/adr/0013-my-view-visibility-and-attention.md`).
+Defined in `internal/domain/attention.go` (see `docs/adr/0017-point-of-view-mode.md`). Every rule
+takes the user as a parameter: the board's point of view is the configured `current_user`, but the
+rules work for any user.
 
-- `RolesOf(user)` — `author`, `assignee` and/or `reviewer` (any state). When the MR designates
-  approvers, only an approver counts as a reviewer; authorship is never gated.
-- `Concerns(user)` — true when `RolesOf` is non-empty. This is what My View filters on.
-- `NeedsAttention(user)` — the ball is in the user's court: as author or assignee, the phase is
-  `NeedsAuthorAction` or `ReadyToMerge`; as reviewer, their state is `NotStarted` or
-  `ReReviewRequested`. Drafts never need attention.
-- `NeedsReviewBy(user)` — the user is expected to review the MR: it is not merged, not a draft, and
-  the user's own reviewer entry is an approver who has not yet `Approved`, or is in state
-  `Commented` or `ReReviewRequested`. It reads the reviewer entry without the approver gate of `RolesOf`, so a
-  non-approver reviewer who commented counts; a user eligible under an approval rule but not in
-  the reviewer list does not. Unlike `NeedsAttention` it counts `Commented`, and counts
-  `NotStarted` only for an approver. Surfaced as `needs_my_review` by `mrboard fetch`; the TUI
-  does not use it.
+- `RolesOf(user)` — `author`, `assignee`, `reviewer` (in the reviewer list, any state, required or
+  not) and/or `participant` (in `Participants`).
+- `RequiresReviewBy(user)` — the user is a **required reviewer**: a reviewer who is a required
+  approver (`IsApprover`), or the MR's sole reviewer.
+- `Concerns(user)` — the user is author or assignee, a required reviewer, or a participant (a
+  reviewer in any state but `NotStarted` has participated). An optional reviewer who never took
+  part is not concerned.
+- `LaneFor(user)` — the MR's **lane** in the user's point of view, or false when it does not
+  concern them. The owner's placement (author or assignee) wins over the reviewer's:
 
-Visibility and attention are independent: an MR can concern a user without needing them.
+  | Lane | As author or assignee | As reviewer or participant |
+  |---|---|---|
+  | `Working` | `Draft`, or no reviewers | — |
+  | `Rework` | `NeedsAuthorAction` (a reviewer `Commented` or `RequestedChanges`) | — |
+  | `WaitingForReviews` | `NeedsReview` with at least one reviewer | — |
+  | `Reviewing` | — | any state but `Approved`; a non-reviewer participant who has not approved |
+  | `Approved` | `ReadyToMerge` | `Approved`, or a non-reviewer participant whose approval stands |
+
+- `AwaitsReviewFrom(user)` — the next move is the user's review: a non-draft MR they do not own
+  where they are `ReReviewRequested`, or `NotStarted` as a required reviewer.
+- `NeedsAttention(user)` — the ball is in the user's court: `AwaitsReviewFrom`, or the owner's MR
+  in lane `Rework` or `Approved`. Drives the card highlight in every view; in the lane layout,
+  highlighted cards sort to the top of their lane.
+- `NeedsReviewBy(user)` — review **workload** for the load view: the MR is not merged, not a draft,
+  and the user's own reviewer entry is an approver who has not yet `Approved`, or is in state
+  `Commented`, `RequestedChanges` or `ReReviewRequested`. A user eligible under an approval rule but
+  not in the reviewer list does not count. Surfaced as `needs_my_review` by `mrboard fetch`.
 
 ## Review size and review load
 

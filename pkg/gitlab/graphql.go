@@ -32,7 +32,7 @@ query($username: String!) {
         targetBranch
         author { username name }
         assignees { nodes { username name } }
-        reviewers { nodes { username name } }
+        reviewers { nodes { username name mergeRequestInteraction { reviewState } } }
         project { id fullPath archived }
         approvedBy { nodes { username } }
         approvalState {
@@ -88,7 +88,7 @@ query($username: String!) {
         targetBranch
         author { username name }
         assignees { nodes { username name } }
-        reviewers { nodes { username name } }
+        reviewers { nodes { username name mergeRequestInteraction { reviewState } } }
         project { id fullPath archived }
         approvedBy { nodes { username } }
         approvalState {
@@ -112,6 +112,16 @@ query($username: String!) {
 type GQLUser struct {
 	Username string `json:"username"`
 	Name     string `json:"name"`
+}
+
+// GQLReviewer is an MR reviewer with their review state on that MR.
+type GQLReviewer struct {
+	GQLUser
+	MergeRequestInteraction *struct {
+		// ReviewState is a MergeRequestReviewState: UNREVIEWED, REVIEW_STARTED,
+		// REVIEWED, REQUESTED_CHANGES, APPROVED or UNAPPROVED.
+		ReviewState string `json:"reviewState"`
+	} `json:"mergeRequestInteraction"`
 }
 
 // GQLApprovalRule is a single MR approval rule as returned by the GraphQL API.
@@ -166,7 +176,7 @@ type GQLMergeRequest struct {
 		Nodes []GQLUser `json:"nodes"`
 	} `json:"assignees"`
 	Reviewers struct {
-		Nodes []GQLUser `json:"nodes"`
+		Nodes []GQLReviewer `json:"nodes"`
 	} `json:"reviewers"`
 	Project struct {
 		ID       string `json:"id"` // "gid://gitlab/Project/123"
@@ -270,7 +280,7 @@ query($username: String!) {
         targetBranch
         author { username name }
         assignees { nodes { username name } }
-        reviewers { nodes { username name } }
+        reviewers { nodes { username name mergeRequestInteraction { reviewState } } }
         project { id fullPath archived }
         approvedBy { nodes { username } }
         approvalState {
@@ -333,7 +343,7 @@ query($username: String!) {
         targetBranch
         author { username name }
         assignees { nodes { username name } }
-        reviewers { nodes { username name } }
+        reviewers { nodes { username name mergeRequestInteraction { reviewState } } }
         project { id fullPath archived }
         approvedBy { nodes { username } }
         approvalState {

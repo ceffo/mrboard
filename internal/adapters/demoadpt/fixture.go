@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -203,6 +204,15 @@ type fixtureMR struct {
 	Reviewers     []fixtureReviewer     `yaml:"reviewers"`
 	Threads       []fixtureThread       `yaml:"threads"`
 	Diff          *fixtureDiff          `yaml:"diff"`
+	// Participants are users outside the reviewer list who took part in the
+	// review; reviewers who acted are participants without being listed here.
+	Participants []fixtureParticipant `yaml:"participants"`
+}
+
+// fixtureParticipant is a non-reviewer who commented on or approved an MR.
+type fixtureParticipant struct {
+	Username string `yaml:"username"`
+	Approved bool   `yaml:"approved"`
 }
 
 // reviewerStates maps the fixture's state names onto the domain enum. The names
@@ -214,6 +224,7 @@ var reviewerStates = map[string]domain.ReviewerState{
 	"commented":           domain.ReviewerCommented,
 	"re_review_requested": domain.ReviewerReReviewRequested,
 	"approved":            domain.ReviewerApproved,
+	"requested_changes":   domain.ReviewerRequestedChanges,
 }
 
 // offsetPattern matches the fixture's `<n>d<n>h<n>m` age syntax. time.ParseDuration
@@ -439,6 +450,9 @@ func buildMR(
 		OpenThreads: fm.OpenThreads, RoundTripCount: fm.RoundTrips,
 		ReviewerSource: fm.ReviewerSource,
 	}
+	for _, p := range fm.Participants {
+		mr.Participants = append(mr.Participants, domain.Participant{Username: p.Username, Approved: p.Approved})
+	}
 	lockApprovers(&mr)
 	applyDerivedFields(&mr, fm.Draft)
 	return mr, nil
@@ -509,6 +523,7 @@ func lockApprovers(mr *domain.MergeRequest) {
 // draft is passed in because domain.MergeRequest has no draft field — the phase
 // is the only place that bit survives, so the dataset has to remember it.
 func applyDerivedFields(mr *domain.MergeRequest, draft bool) {
+	mr.Participants = deriveParticipants(*mr)
 	mr.Phase = domain.ClassifyPhase(draft, mr.DetailedMergeStatus == "mergeable", mr.Reviewers)
 	mr.WaitingSince = domain.DeriveWaitingSince(mr.Phase, mr.Reviewers, mr.CreatedAt)
 	mr.ReadyToMergeSince = time.Time{}
@@ -521,6 +536,32 @@ func applyDerivedFields(mr *domain.MergeRequest, draft bool) {
 		}
 		mr.ReadyToMergeSince = latest
 	}
+}
+
+// deriveParticipants returns mr's participants: those it already records, plus
+// every reviewer who acted (any state but NotStarted), whose approval stands
+// exactly when their state is Approved. Sorted by username, as the GitLab read
+// returns them.
+func deriveParticipants(mr domain.MergeRequest) []domain.Participant {
+	byName := make(map[string]domain.Participant, len(mr.Participants)+len(mr.Reviewers))
+	for _, p := range mr.Participants {
+		byName[p.Username] = p
+	}
+	for _, r := range mr.Reviewers {
+		if r.State == domain.ReviewerNotStarted {
+			continue
+		}
+		byName[r.Username] = domain.Participant{Username: r.Username, Approved: r.State == domain.ReviewerApproved}
+	}
+	if len(byName) == 0 {
+		return nil
+	}
+	out := make([]domain.Participant, 0, len(byName))
+	for _, p := range byName {
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Username < out[j].Username })
+	return out
 }
 
 func buildThreads(fts []fixtureThread, ago func(string) (time.Time, error)) ([]domain.Thread, error) {

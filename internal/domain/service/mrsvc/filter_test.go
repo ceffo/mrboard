@@ -443,3 +443,17 @@ func TestFilterAndSort_PhasesNarrowOpenMRsOnly(t *testing.T) {
 	assert.Equal(t, 2, got[0].IID)
 	assert.Equal(t, 3, got[1].IID, "a merged MR has no phase, so the phase filter keeps it")
 }
+
+func TestFilterAndSort_PointOfViewIgnoresPhases(t *testing.T) {
+	draft := domain.MergeRequest{IID: 1, Author: "me", Phase: domain.PhaseDraft}
+	ready := domain.MergeRequest{IID: 2, Author: "me", Phase: domain.PhaseReadyToMerge}
+
+	got := mrsvc.FilterAndSort([]domain.MergeRequest{draft, ready}, mrsvc.FilterOptions{
+		MyView:      true,
+		CurrentUser: "me",
+		Phases:      map[domain.MRPhase]bool{domain.PhaseReadyToMerge: true},
+		SortField:   sortRepoID,
+	})
+
+	assert.Len(t, got, 2, "the point of view shows lanes, so the phase columns hide nothing")
+}

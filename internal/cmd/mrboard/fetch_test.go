@@ -170,7 +170,8 @@ func TestReviewSize_FetchMatchesLoadPerMR(t *testing.T) {
 var contractKeys = []string{
 	"id", "iid", "project_path", "title", "web_url", "head_sha", "updated_at", "phase", "author",
 	"reviewer_states", "approvals_required", "time_in_phase", "time_open", "merged_at",
-	"round_trips", "roles", "needs_attention", "needs_my_review", "review_size", "size_bucket",
+	"round_trips", "participants", "roles", "lane", "needs_attention", "needs_my_review", "review_size",
+	"size_bucket",
 }
 
 func encodeMR(t *testing.T, mr domain.MergeRequest, currentUser string) map[string]json.RawMessage {
@@ -241,8 +242,33 @@ func TestToMRJSON_NonApproverReviewerOnApproverMR(t *testing.T) {
 	obj := encodeMR(t, mr, userBob)
 
 	requireContractKeys(t, obj)
-	assert.JSONEq(t, `[]`, string(obj["roles"]))
+	assert.JSONEq(t, `["reviewer"]`, string(obj["roles"]))
+	assert.JSONEq(t, `null`, string(obj["lane"]), "an optional reviewer who never reviewed is not concerned")
 	assert.JSONEq(t, `1`, string(obj["approvals_required"]))
 	assert.Contains(t, string(obj["reviewer_states"]), `"is_approver":false`)
 	assert.Contains(t, string(obj["reviewer_states"]), `"is_approver":true`)
+}
+
+func TestToMRJSON_LaneAndParticipants(t *testing.T) {
+	mr := domain.MergeRequest{
+		Author: userAlice,
+		Phase:  domain.PhaseNeedsAuthorAction,
+		Reviewers: []domain.ReviewerInfo{
+			{Username: userBob, State: domain.ReviewerRequestedChanges},
+		},
+		Participants: []domain.Participant{{Username: userBob}, {Username: "carol", Approved: true}},
+	}
+
+	reviewerView := encodeMR(t, mr, userBob)
+	authorView := encodeMR(t, mr, userAlice)
+	unrelatedView := encodeMR(t, mr, "dave")
+
+	requireContractKeys(t, reviewerView)
+	assert.JSONEq(t, `"reviewing"`, string(reviewerView["lane"]))
+	assert.JSONEq(t, `["reviewer","participant"]`, string(reviewerView["roles"]))
+	assert.JSONEq(t, `"rework"`, string(authorView["lane"]))
+	assert.JSONEq(t, `null`, string(unrelatedView["lane"]))
+	assert.JSONEq(t, `[{"username":"bob","approved":false},{"username":"carol","approved":true}]`,
+		string(reviewerView["participants"]))
+	assert.Contains(t, string(reviewerView["reviewer_states"]), `"state":"requested_changes"`)
 }

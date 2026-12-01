@@ -1,12 +1,15 @@
 package domain
 
-import "time"
+import (
+	"sort"
+	"time"
+)
 
 // DiscussionEventKind classifies the action recorded in a DiscussionEvent.
 type DiscussionEventKind int
 
 const (
-	// KindComment is a non-system note left by a reviewer.
+	// KindComment is a non-system note; AuthorUsername is who wrote it.
 	KindComment DiscussionEventKind = iota
 	// KindReReviewRequest is a re-review system note; AuthorUsername is the targeted reviewer.
 	KindReReviewRequest
@@ -23,6 +26,37 @@ type DiscussionEvent struct {
 	AuthorUsername string
 	Timestamp      time.Time
 	Kind           DiscussionEventKind
+	// Resolved is true for a note in a resolved thread. It still counts as
+	// participation, but no longer holds the MR in the author's court.
+	Resolved bool
+}
+
+// DeriveParticipants returns the users who commented or approved, in any thread,
+// plus everyone in approvedBy, sorted by username.
+// Approved reports whether the user is in approvedBy: an approval note whose
+// approval was since revoked leaves a participant who has not approved.
+func DeriveParticipants(events []DiscussionEvent, approvedBy map[string]bool) []Participant {
+	seen := make(map[string]bool)
+	for _, e := range events {
+		if e.Kind == KindReReviewRequest || e.AuthorUsername == "" {
+			continue
+		}
+		seen[e.AuthorUsername] = true
+	}
+	for u, ok := range approvedBy {
+		if ok && u != "" {
+			seen[u] = true
+		}
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	out := make([]Participant, 0, len(seen))
+	for u := range seen {
+		out = append(out, Participant{Username: u, Approved: approvedBy[u]})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Username < out[j].Username })
+	return out
 }
 
 // DeriveReviewerInfos derives the full ReviewerInfo slice from a normalized event
@@ -47,7 +81,7 @@ func DeriveReviewerInfos(
 	}
 	for _, e := range events {
 		s, ok := stamps[e.AuthorUsername]
-		if !ok {
+		if !ok || e.Resolved {
 			continue
 		}
 		switch e.Kind {
@@ -106,7 +140,7 @@ func DeriveReviewerInfos(
 func CountRoundTrips(events []DiscussionEvent) int {
 	count := 0
 	for _, e := range events {
-		if e.Kind == KindReReviewRequest {
+		if e.Kind == KindReReviewRequest && !e.Resolved {
 			count++
 		}
 	}
@@ -132,4 +166,40 @@ func deriveReviewerState(approved bool, lastComment, lastReReview time.Time) Rev
 		return ReviewerReReviewRequested
 	}
 	return ReviewerCommented
+}
+
+// ApplyReportedStates overlays the review state the forge reports for each
+// reviewer onto states derived from discussions. reported holds only the
+// states the forge can express: NotStarted (awaiting review), Commented
+// (reviewed) and RequestedChanges; a reviewer missing from it keeps the
+// derived state. The approval set stays authoritative: an Approved reviewer is
+// never overridden. A reviewer the forge reports as awaiting review after they
+// had reviewed was asked to review again, so they become ReReviewRequested.
+// WaitingSince and ApprovedAt are kept from the derivation.
+func ApplyReportedStates(reviewers []ReviewerInfo, reported map[string]ReviewerState) []ReviewerInfo {
+	if len(reported) == 0 {
+		return reviewers
+	}
+	out := make([]ReviewerInfo, len(reviewers))
+	for i, r := range reviewers {
+		if rs, ok := reported[r.Username]; ok && r.State != ReviewerApproved {
+			r.State = reconcileReviewerState(r.State, rs)
+		}
+		out[i] = r
+	}
+	return out
+}
+
+func reconcileReviewerState(derived, reported ReviewerState) ReviewerState {
+	switch reported {
+	case ReviewerNotStarted:
+		if derived == ReviewerNotStarted {
+			return ReviewerNotStarted
+		}
+		return ReviewerReReviewRequested
+	case ReviewerCommented, ReviewerRequestedChanges:
+		return reported
+	default:
+		return derived
+	}
 }

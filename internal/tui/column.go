@@ -16,7 +16,6 @@ const (
 )
 
 type columnWidget struct {
-	phase        domain.MRPhase
 	name         string
 	cards        []cardWidget
 	cardHeights  []int // rendered line-count per card; kept in sync with cards
@@ -32,12 +31,11 @@ type columnWidget struct {
 }
 
 func newColumnWidget(
-	phase domain.MRPhase, styles Styles, width, height int,
+	name string, styles Styles, width, height int,
 	iconResolver IssueTypeIconResolver, keyMatcher domain.TicketKeyMatcher,
 ) columnWidget {
 	return columnWidget{
-		phase:        phase,
-		name:         phaseName(phase),
+		name:         name,
 		styles:       styles,
 		iconResolver: iconResolver,
 		keyMatcher:   keyMatcher,
@@ -45,6 +43,9 @@ func newColumnWidget(
 		height:       height,
 	}
 }
+
+// unknownLabel titles a phase or lane outside its enum.
+const unknownLabel = "Unknown"
 
 func phaseName(p domain.MRPhase) string {
 	switch p {
@@ -57,7 +58,25 @@ func phaseName(p domain.MRPhase) string {
 	case domain.PhaseReadyToMerge:
 		return phaseLabelReady
 	default:
-		return "Unknown"
+		return unknownLabel
+	}
+}
+
+// laneName is the column title of a point-of-view lane.
+func laneName(l domain.Lane) string {
+	switch l {
+	case domain.LaneWorking:
+		return laneLabelWorking
+	case domain.LaneRework:
+		return laneLabelRework
+	case domain.LaneWaitingForReviews:
+		return laneLabelWaitingReviews
+	case domain.LaneReviewing:
+		return laneLabelReviewing
+	case domain.LaneApproved:
+		return phaseLabelReady
+	default:
+		return unknownLabel
 	}
 }
 
@@ -212,9 +231,15 @@ func (c columnWidget) render() string {
 	hasAbove := c.scrollOffset > 0
 	hasBelow := visEnd < len(c.cards)
 
-	// Header: label left, scroll indicator right.
-	label := c.styles.ColumnHeader.Render(fmt.Sprintf("%s (%d)", c.name, len(c.cards)))
+	// Header: label left, scroll indicator right. The name gives way first, so
+	// the count and indicator stay readable in a narrow column.
 	ind := c.styles.ScrollIndicator.Render(scrollIndicator(hasAbove, hasBelow))
+	count := fmt.Sprintf(" (%d)", len(c.cards))
+	label := c.styles.ColumnHeader.Render(c.name + count)
+	if excess := lip.Width(label) + lip.Width(ind) - contentW; excess > 0 {
+		name := truncateWidth(c.name, lip.Width(c.name)-excess)
+		label = c.styles.ColumnHeader.Render(name + count)
+	}
 	labelW := lip.Width(label)
 	indW := lip.Width(ind)
 	gap := contentW - labelW - indW

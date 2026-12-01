@@ -299,6 +299,8 @@ func pillStyle(state domain.ReviewerState, styles Styles) lip.Style {
 		return styles.PillReReview
 	case domain.ReviewerApproved:
 		return styles.PillApproved
+	case domain.ReviewerRequestedChanges:
+		return styles.PillRequestedChanges
 	default:
 		return styles.CardMeta
 	}
@@ -362,6 +364,8 @@ func reviewerIcon(s domain.ReviewerState, isApprover bool) string {
 		return "🔄"
 	case domain.ReviewerApproved:
 		return "✓"
+	case domain.ReviewerRequestedChanges:
+		return "✋"
 	default:
 		return "?"
 	}

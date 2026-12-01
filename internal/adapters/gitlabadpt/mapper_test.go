@@ -587,7 +587,7 @@ func TestMapMR_RequiredApprovers(t *testing.T) {
 func gqlMRWithRules(rules []testRule) pkggitlab.GQLMergeRequest {
 	mr := pkggitlab.GQLMergeRequest{}
 	for _, u := range []string{testUserAlice, testUserBob, testUserCarol} {
-		mr.Reviewers.Nodes = append(mr.Reviewers.Nodes, pkggitlab.GQLUser{Username: u, Name: u})
+		mr.Reviewers.Nodes = append(mr.Reviewers.Nodes, gqlReviewer(u, u))
 	}
 	for _, r := range rules {
 		mr.ApprovalState.Rules = append(mr.ApprovalState.Rules, r.gql())
@@ -696,4 +696,121 @@ func TestMapMRFromGraphQL_OptionalApproverDoesNotHoldBackReadyToMerge(t *testing
 
 	assert.Equal(t, domain.PhaseReadyToMerge, MapMRFromGraphQL(mr).Phase,
 		"bob and carol are optional: alice's approval is the only one required")
+}
+
+func gqlReviewer(username, name string) pkggitlab.GQLReviewer {
+	return pkggitlab.GQLReviewer{GQLUser: pkggitlab.GQLUser{Username: username, Name: name}}
+}
+
+func reviewerWithState(username, state string) pkggitlab.GQLReviewer {
+	r := gqlReviewer(username, username)
+	r.MergeRequestInteraction = &struct {
+		ReviewState string `json:"reviewState"`
+	}{ReviewState: state}
+	return r
+}
+
+func TestMapMRFromGraphQL_ReportedReviewState(t *testing.T) {
+	tests := []struct {
+		name      string
+		state     string
+		commented bool
+		want      domain.ReviewerState
+		wantPhase domain.MRPhase
+	}{
+		{"reviewed without comments", "REVIEWED", false, domain.ReviewerCommented, domain.PhaseNeedsAuthorAction},
+		{"requested changes", "REQUESTED_CHANGES", false, domain.ReviewerRequestedChanges, domain.PhaseNeedsAuthorAction},
+		{"re-requested after a review", "UNREVIEWED", true, domain.ReviewerReReviewRequested, domain.PhaseNeedsReview},
+		{"review in progress", "REVIEW_STARTED", false, domain.ReviewerNotStarted, domain.PhaseNeedsReview},
+		{"unapproved keeps the derived state", "UNAPPROVED", true, domain.ReviewerCommented, domain.PhaseNeedsAuthorAction},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := gqlMR("gid://gitlab/Project/1", "1", "group/repo")
+			g.Reviewers.Nodes = []pkggitlab.GQLReviewer{reviewerWithState(testUserAlice, tt.state)}
+			if tt.commented {
+				var d pkggitlab.GQLDiscussion
+				d.Notes.Nodes = []pkggitlab.GQLNote{{
+					Author: pkggitlab.GQLUser{Username: testUserAlice}, Body: "nit", CreatedAt: t1.Format(time.RFC3339),
+				}}
+				g.Discussions.Nodes = []pkggitlab.GQLDiscussion{d}
+			}
+
+			got := MapMRFromGraphQL(g)
+
+			require.Len(t, got.Reviewers, 1)
+			assert.Equal(t, tt.want, got.Reviewers[0].State)
+			assert.Equal(t, tt.wantPhase, got.Phase)
+		})
+	}
+}
+
+func TestMapMRFromGraphQL_ApprovalWinsOverReportedState(t *testing.T) {
+	g := gqlMR("gid://gitlab/Project/1", "1", "group/repo")
+	g.Reviewers.Nodes = []pkggitlab.GQLReviewer{reviewerWithState(testUserAlice, "REVIEWED")}
+	g.ApprovedBy.Nodes = []pkggitlab.GQLUser{{Username: testUserAlice}}
+
+	got := MapMRFromGraphQL(g)
+
+	require.Len(t, got.Reviewers, 1)
+	assert.Equal(t, domain.ReviewerApproved, got.Reviewers[0].State)
+}
+
+func TestMergeMRFromGraphQL_AppliesReportedState(t *testing.T) {
+	g := gqlMR("gid://gitlab/Project/1", "1", "group/repo")
+	g.Reviewers.Nodes = []pkggitlab.GQLReviewer{reviewerWithState(testUserAlice, "REQUESTED_CHANGES")}
+	cached := domain.MergeRequest{Reviewers: []domain.ReviewerInfo{{Username: testUserAlice}}}
+
+	got := MergeMRFromGraphQL(g, cached)
+
+	require.Len(t, got.Reviewers, 1)
+	assert.Equal(t, domain.ReviewerRequestedChanges, got.Reviewers[0].State)
+	assert.Equal(t, domain.PhaseNeedsAuthorAction, got.Phase)
+}
+
+func TestMapMR_ParticipantsIncludeResolvedThreadsAndNonReviewers(t *testing.T) {
+	m := mr(basicUser(testUserAlice, testUserAliceName))
+	discussions := []*gl.Discussion{
+		resolvedDiscussion(userNote(testUserAlice, t1)),
+		discussion(userNote(testUserCarol, t2)),
+		discussion(systemNote("requested review from @alice", t3)),
+	}
+
+	result := MapMR(m, discussions, approvals(testUserBob), nil)
+
+	assert.Equal(t, []domain.Participant{
+		{Username: testUserAlice},
+		{Username: testUserBob, Approved: true},
+		{Username: testUserCarol},
+	}, result.Participants)
+	require.Len(t, result.Reviewers, 1)
+	assert.Equal(t, domain.ReviewerNotStarted, result.Reviewers[0].State,
+		"a resolved comment does not hold the review in the author's court")
+}
+
+func TestNormalizeDiscussionEventsGQL_ApprovalAndResolved(t *testing.T) {
+	var open, resolved pkggitlab.GQLDiscussion
+	open.Notes.Nodes = []pkggitlab.GQLNote{{
+		Author: pkggitlab.GQLUser{Username: testUserAlice}, Body: approvedBody,
+		System: true, CreatedAt: t1.Format(time.RFC3339),
+	}}
+	resolved.Notes.Nodes = []pkggitlab.GQLNote{{
+		Author: pkggitlab.GQLUser{Username: testUserBob}, Body: "nit",
+		Resolvable: true, Resolved: true, CreatedAt: t2.Format(time.RFC3339),
+	}}
+
+	events := normalizeDiscussionEventsGQL([]pkggitlab.GQLDiscussion{open, resolved})
+
+	assert.Equal(t, []domain.DiscussionEvent{
+		{AuthorUsername: testUserAlice, Timestamp: t1, Kind: domain.KindApproval},
+		{AuthorUsername: testUserBob, Timestamp: t2, Kind: domain.KindComment, Resolved: true},
+	}, events)
+}
+
+func TestMergeMRFromGraphQL_KeepsCachedParticipants(t *testing.T) {
+	cached := domain.MergeRequest{Participants: []domain.Participant{{Username: testUserCarol}}}
+
+	merged := MergeMRFromGraphQL(pkggitlab.GQLMergeRequest{}, cached)
+
+	assert.Equal(t, cached.Participants, merged.Participants)
 }

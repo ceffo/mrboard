@@ -28,11 +28,28 @@ func TestClassifyPhase_NotReadyToMerge_OnlyPartialApprovals(t *testing.T) {
 	assert.Equal(t, PhaseNeedsReview, phase, "expected PhaseNeedsReview when not all approvers approved")
 }
 
-func TestClassifyPhase_NotReadyToMerge_NoApprovers(t *testing.T) {
+func TestClassifyPhase_NoApprovers_OneApprovalIsReady(t *testing.T) {
 	phase := ClassifyPhase(false, false, []ReviewerInfo{
-		{IsApprover: false, State: ReviewerApproved},
+		{State: ReviewerApproved},
+		{State: ReviewerNotStarted},
 	})
-	assert.Equal(t, PhaseNeedsReview, phase, "expected PhaseNeedsReview when no designated approvers")
+	assert.Equal(t, PhaseReadyToMerge, phase, "without required approvers, one approval is enough")
+}
+
+func TestClassifyPhase_NoApprovers_NoApprovalYet(t *testing.T) {
+	phase := ClassifyPhase(false, false, []ReviewerInfo{
+		{State: ReviewerNotStarted},
+		{State: ReviewerReReviewRequested},
+	})
+	assert.Equal(t, PhaseNeedsReview, phase, "the house rule waits for at least one approval")
+}
+
+func TestClassifyPhase_NoApprovers_StandingCommentHoldsTheApproval(t *testing.T) {
+	phase := ClassifyPhase(false, false, []ReviewerInfo{
+		{State: ReviewerApproved},
+		{State: ReviewerCommented},
+	})
+	assert.Equal(t, PhaseNeedsAuthorAction, phase, "a reviewer's feedback is still waiting on the author")
 }
 
 func TestClassifyPhase_NotReadyToMerge_EmptyReviewers(t *testing.T) {
@@ -174,4 +191,20 @@ func TestFormatDuration_YearsOnly(t *testing.T) {
 	d := 720 * 24 * time.Hour // 720/360=2y exactly
 	got := FormatDuration(d)
 	assert.Equal(t, "2y", got)
+}
+
+func TestClassifyPhase_RequestedChangesBlocksReadyToMerge(t *testing.T) {
+	phase := ClassifyPhase(false, true, []ReviewerInfo{
+		{IsApprover: true, State: ReviewerApproved},
+		{State: ReviewerRequestedChanges},
+	})
+	assert.Equal(t, PhaseNeedsAuthorAction, phase)
+}
+
+func TestDeriveWaitingSince_NeedsAuthorAction_IncludesRequestedChanges(t *testing.T) {
+	reviewers := []ReviewerInfo{
+		{State: ReviewerCommented, WaitingSince: evT1},
+		{State: ReviewerRequestedChanges, WaitingSince: evT2},
+	}
+	assert.Equal(t, evT2, DeriveWaitingSince(PhaseNeedsAuthorAction, reviewers, evT0))
 }

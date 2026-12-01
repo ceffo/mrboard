@@ -20,6 +20,11 @@ const (
 	phaseLabelAuthorAc = "Needs Author Action"
 	phaseLabelReady    = "Approved"
 
+	laneLabelWorking        = "Working"
+	laneLabelWaitingReviews = "Waiting for Reviews"
+	laneLabelRework         = "Rework"
+	laneLabelReviewing      = "Reviewing"
+
 	markerChecked   = "[x]"
 	markerUnchecked = "[ ]"
 	markerFixed     = "[•]" // always-applied row with no toggle, e.g. the focused MR in the batch preview

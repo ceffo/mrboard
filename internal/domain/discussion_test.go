@@ -230,3 +230,71 @@ func TestCountRoundTrips(t *testing.T) {
 		})
 	}
 }
+
+func TestApplyReportedStates(t *testing.T) {
+	cases := []struct {
+		name     string
+		derived  ReviewerState
+		reported ReviewerState
+		want     ReviewerState
+	}{
+		{"reviewed without a comment note", ReviewerNotStarted, ReviewerCommented, ReviewerCommented},
+		{"requested changes", ReviewerCommented, ReviewerRequestedChanges, ReviewerRequestedChanges},
+		{"awaiting review after a review", ReviewerCommented, ReviewerNotStarted, ReviewerReReviewRequested},
+		{"awaiting a first review", ReviewerNotStarted, ReviewerNotStarted, ReviewerNotStarted},
+		{"re-requested stays re-requested", ReviewerReReviewRequested, ReviewerNotStarted, ReviewerReReviewRequested},
+		{"approval set wins", ReviewerApproved, ReviewerCommented, ReviewerApproved},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := []ReviewerInfo{{Username: testUsername, State: tc.derived, WaitingSince: evT1}}
+
+			got := ApplyReportedStates(in, map[string]ReviewerState{testUsername: tc.reported})
+
+			require.Len(t, got, 1)
+			assert.Equal(t, tc.want, got[0].State)
+			assert.Equal(t, evT1, got[0].WaitingSince, "the derivation keeps the timestamps")
+		})
+	}
+}
+
+func TestApplyReportedStates_UnreportedReviewerKeepsDerivedState(t *testing.T) {
+	in := []ReviewerInfo{{Username: testUsername, State: ReviewerCommented}}
+
+	got := ApplyReportedStates(in, map[string]ReviewerState{testOther: ReviewerRequestedChanges})
+
+	assert.Equal(t, in, got)
+}
+
+func TestDeriveReviewerInfos_ResolvedCommentIsNotAStandingComment(t *testing.T) {
+	events := []DiscussionEvent{{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT1, Resolved: true}}
+
+	got := DeriveReviewerInfos(singleReviewer(), events, nil, evT0)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, ReviewerNotStarted, got[0].State)
+}
+
+func TestDeriveParticipants(t *testing.T) {
+	events := []DiscussionEvent{
+		{AuthorUsername: testOther, Kind: KindComment, Timestamp: evT1, Resolved: true},
+		{AuthorUsername: "carol", Kind: KindComment, Timestamp: evT1},
+		{AuthorUsername: "dave", Kind: KindReReviewRequest, Timestamp: evT1},
+		{AuthorUsername: "erin", Kind: KindApproval, Timestamp: evT1},
+		{AuthorUsername: testOther, Kind: KindComment, Timestamp: evT2},
+	}
+	approvedBy := map[string]bool{testUsername: true}
+
+	got := DeriveParticipants(events, approvedBy)
+
+	assert.Equal(t, []Participant{
+		{Username: testUsername, Approved: true},
+		{Username: testOther},
+		{Username: "carol"},
+		{Username: "erin"},
+	}, got, "re-review targets are not participants; a revoked approval leaves erin unapproved")
+}
+
+func TestDeriveParticipants_None(t *testing.T) {
+	assert.Nil(t, DeriveParticipants(nil, nil))
+}

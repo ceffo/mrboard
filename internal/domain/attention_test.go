@@ -12,6 +12,14 @@ const (
 	attnApprover = "approver"
 )
 
+func reviewer(username string, state ReviewerState) ReviewerInfo {
+	return ReviewerInfo{Username: username, State: state}
+}
+
+func approver(username string, state ReviewerState) ReviewerInfo {
+	return ReviewerInfo{Username: username, State: state, IsApprover: true}
+}
+
 func TestRolesOf(t *testing.T) {
 	tests := []struct {
 		name string
@@ -27,14 +35,25 @@ func TestRolesOf(t *testing.T) {
 			[]Role{RoleAuthor, RoleAssignee},
 		},
 		{
-			"reviewer in any state",
-			MergeRequest{Author: attnOther, Reviewers: []ReviewerInfo{{Username: attnMe, State: ReviewerApproved}}},
+			"optional reviewer is still a reviewer",
+			MergeRequest{Author: attnOther, Reviewers: []ReviewerInfo{
+				reviewer(attnMe, ReviewerNotStarted), approver(attnApprover, ReviewerNotStarted),
+			}},
 			[]Role{RoleReviewer},
 		},
 		{
-			"approver is a reviewer",
-			MergeRequest{Author: attnOther, Reviewers: []ReviewerInfo{{Username: attnMe, IsApprover: true}}},
-			[]Role{RoleReviewer},
+			"reviewer who commented is also a participant",
+			MergeRequest{
+				Author:       attnOther,
+				Reviewers:    []ReviewerInfo{reviewer(attnMe, ReviewerCommented)},
+				Participants: []Participant{{Username: attnMe}},
+			},
+			[]Role{RoleReviewer, RoleParticipant},
+		},
+		{
+			"participant outside the reviewer list",
+			MergeRequest{Author: attnOther, Participants: []Participant{{Username: attnMe}}},
+			[]Role{RoleParticipant},
 		},
 	}
 	for _, tt := range tests {
@@ -48,112 +67,263 @@ func TestRolesOf_EmptyUsernameHasNoRoles(t *testing.T) {
 	assert.Empty(t, MergeRequest{Author: "", Assignee: ""}.RolesOf(""))
 }
 
-func TestConcerns(t *testing.T) {
-	assert.True(t, MergeRequest{Author: attnMe}.Concerns(attnMe))
-	assert.False(t, MergeRequest{Author: attnOther}.Concerns(attnMe))
+func TestRequiresReviewBy(t *testing.T) {
+	tests := []struct {
+		name string
+		mr   MergeRequest
+		want bool
+	}{
+		{"required approver", MergeRequest{Reviewers: []ReviewerInfo{
+			approver(attnMe, ReviewerNotStarted), reviewer(attnOther, ReviewerNotStarted),
+		}}, true},
+		{"sole reviewer", MergeRequest{Reviewers: []ReviewerInfo{reviewer(attnMe, ReviewerNotStarted)}}, true},
+		{"sole reviewer beside approvers outside the reviewer list", MergeRequest{
+			Approvers: []string{attnApprover},
+			Reviewers: []ReviewerInfo{reviewer(attnMe, ReviewerNotStarted)},
+		}, true},
+		{"one of two optional reviewers", MergeRequest{Reviewers: []ReviewerInfo{
+			reviewer(attnMe, ReviewerNotStarted), reviewer(attnOther, ReviewerNotStarted),
+		}}, false},
+		{"not a reviewer", MergeRequest{Reviewers: []ReviewerInfo{reviewer(attnOther, ReviewerNotStarted)}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.mr.RequiresReviewBy(attnMe))
+		})
+	}
 }
 
-func TestNeedsAttention_OwnerRole(t *testing.T) {
+func TestConcerns(t *testing.T) {
+	twoOptional := func(state ReviewerState) []ReviewerInfo {
+		return []ReviewerInfo{reviewer(attnMe, state), reviewer(attnOther, ReviewerNotStarted)}
+	}
+	tests := []struct {
+		name string
+		mr   MergeRequest
+		want bool
+	}{
+		{"author", MergeRequest{Author: attnMe}, true},
+		{"assignee", MergeRequest{Author: attnOther, Assignee: attnMe}, true},
+		{"unrelated", MergeRequest{Author: attnOther}, false},
+		{"required approver", MergeRequest{Author: attnOther, Reviewers: []ReviewerInfo{
+			approver(attnMe, ReviewerNotStarted), reviewer(attnOther, ReviewerNotStarted),
+		}}, true},
+		{"sole reviewer", MergeRequest{Author: attnOther, Reviewers: []ReviewerInfo{
+			reviewer(attnMe, ReviewerNotStarted),
+		}}, true},
+		{"optional reviewer not started", MergeRequest{Author: attnOther, Reviewers: twoOptional(ReviewerNotStarted)}, false},
+		{"optional reviewer commented", MergeRequest{Author: attnOther, Reviewers: twoOptional(ReviewerCommented)}, true},
+		{"optional reviewer requested changes", MergeRequest{
+			Author: attnOther, Reviewers: twoOptional(ReviewerRequestedChanges),
+		}, true},
+		{"optional reviewer approved", MergeRequest{Author: attnOther, Reviewers: twoOptional(ReviewerApproved)}, true},
+		{"optional reviewer whose threads were resolved", MergeRequest{
+			Author: attnOther, Reviewers: twoOptional(ReviewerNotStarted),
+			Participants: []Participant{{Username: attnMe}},
+		}, true},
+		{"commenter outside the reviewer list", MergeRequest{
+			Author: attnOther, Participants: []Participant{{Username: attnMe}},
+		}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.mr.Concerns(attnMe))
+		})
+	}
+}
+
+func TestConcerns_EmptyUsername(t *testing.T) {
+	assert.False(t, MergeRequest{Author: "", Participants: []Participant{{Username: ""}}}.Concerns(""))
+}
+
+func TestLaneFor_Owner(t *testing.T) {
+	waiting := []ReviewerInfo{reviewer(attnOther, ReviewerNotStarted)}
+	tests := []struct {
+		name      string
+		phase     MRPhase
+		reviewers []ReviewerInfo
+		want      Lane
+	}{
+		{"draft", PhaseDraft, waiting, LaneWorking},
+		{"no reviewers", PhaseNeedsReview, nil, LaneWorking},
+		{
+			"reviewers commented", PhaseNeedsAuthorAction,
+			[]ReviewerInfo{reviewer(attnOther, ReviewerCommented)},
+			LaneRework,
+		},
+		{
+			"changes requested", PhaseNeedsAuthorAction,
+			[]ReviewerInfo{reviewer(attnOther, ReviewerRequestedChanges)},
+			LaneRework,
+		},
+		{"waiting on reviewers", PhaseNeedsReview, waiting, LaneWaitingForReviews},
+		{"approved", PhaseReadyToMerge, []ReviewerInfo{approver(attnOther, ReviewerApproved)}, LaneApproved},
+	}
+	for _, tt := range tests {
+		for _, mr := range []MergeRequest{
+			{Author: attnMe, Phase: tt.phase, Reviewers: tt.reviewers},
+			{Author: attnOther, Assignee: attnMe, Phase: tt.phase, Reviewers: tt.reviewers},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				lane, ok := mr.LaneFor(attnMe)
+				assert.True(t, ok)
+				assert.Equal(t, tt.want, lane)
+			})
+		}
+	}
+}
+
+func TestLaneFor_Reviewer(t *testing.T) {
 	tests := []struct {
 		name  string
 		phase MRPhase
-		want  bool
+		me    ReviewerInfo
+		want  Lane
 	}{
-		{"draft", PhaseDraft, false},
-		{"waiting on reviewers", PhaseNeedsReview, false},
-		{"reviewers commented", PhaseNeedsAuthorAction, true},
-		{"ready to merge", PhaseReadyToMerge, true},
+		{"required, not started", PhaseNeedsReview, approver(attnMe, ReviewerNotStarted), LaneReviewing},
+		{"re-review requested", PhaseNeedsReview, reviewer(attnMe, ReviewerReReviewRequested), LaneReviewing},
+		{"left comments", PhaseNeedsAuthorAction, approver(attnMe, ReviewerCommented), LaneReviewing},
+		{"asked for changes", PhaseNeedsAuthorAction, reviewer(attnMe, ReviewerRequestedChanges), LaneReviewing},
+		{"approved, MR not yet approved", PhaseNeedsReview, reviewer(attnMe, ReviewerApproved), LaneApproved},
+		{"approved, MR approved", PhaseReadyToMerge, approver(attnMe, ReviewerApproved), LaneApproved},
+		{"draft, required", PhaseDraft, approver(attnMe, ReviewerNotStarted), LaneReviewing},
 	}
 	for _, tt := range tests {
-		t.Run("author/"+tt.name, func(t *testing.T) {
-			mr := MergeRequest{Author: attnMe, Phase: tt.phase}
-			assert.Equal(t, tt.want, mr.NeedsAttention(attnMe))
-		})
-		t.Run("assignee/"+tt.name, func(t *testing.T) {
-			mr := MergeRequest{Author: attnOther, Assignee: attnMe, Phase: tt.phase}
-			assert.Equal(t, tt.want, mr.NeedsAttention(attnMe))
-		})
-	}
-}
-
-func TestNeedsAttention_ReviewerState(t *testing.T) {
-	tests := []struct {
-		state ReviewerState
-		want  bool
-	}{
-		{ReviewerNotStarted, true},
-		{ReviewerReReviewRequested, true},
-		{ReviewerCommented, false},
-		{ReviewerApproved, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.state.String(), func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			mr := MergeRequest{
-				Author: attnOther, Phase: PhaseNeedsReview,
-				Reviewers: []ReviewerInfo{{Username: attnMe, State: tt.state}},
+				Author: attnOther, Phase: tt.phase,
+				Reviewers: []ReviewerInfo{tt.me, reviewer(attnApprover, ReviewerNotStarted)},
 			}
-			assert.Equal(t, tt.want, mr.NeedsAttention(attnMe))
+			lane, ok := mr.LaneFor(attnMe)
+			assert.True(t, ok)
+			assert.Equal(t, tt.want, lane)
 		})
 	}
 }
 
-func TestNeedsAttention_ReviewerOnDraftIsNotPrompted(t *testing.T) {
-	mr := MergeRequest{
-		Author: attnOther, Phase: PhaseDraft,
-		Reviewers: []ReviewerInfo{{Username: attnMe, State: ReviewerNotStarted}},
+func TestAwaitsReviewFrom(t *testing.T) {
+	tests := []struct {
+		name  string
+		phase MRPhase
+		me    ReviewerInfo
+		want  bool
+	}{
+		{"required, not started", PhaseNeedsReview, approver(attnMe, ReviewerNotStarted), true},
+		{"optional, not started", PhaseNeedsReview, reviewer(attnMe, ReviewerNotStarted), false},
+		{"re-review requested", PhaseNeedsReview, reviewer(attnMe, ReviewerReReviewRequested), true},
+		{"left comments", PhaseNeedsAuthorAction, approver(attnMe, ReviewerCommented), false},
+		{"asked for changes", PhaseNeedsAuthorAction, approver(attnMe, ReviewerRequestedChanges), false},
+		{"approved", PhaseNeedsReview, approver(attnMe, ReviewerApproved), false},
+		{"draft, re-review requested", PhaseDraft, reviewer(attnMe, ReviewerReReviewRequested), false},
 	}
-	assert.False(t, mr.NeedsAttention(attnMe))
-}
-
-func TestNonApproverReviewerIsNotConcernedWhenApproversExist(t *testing.T) {
-	mr := MergeRequest{
-		Author: attnOther, Phase: PhaseNeedsReview,
-		Reviewers: []ReviewerInfo{
-			{Username: attnMe, State: ReviewerNotStarted},
-			{Username: attnApprover, State: ReviewerNotStarted, IsApprover: true},
-		},
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mr := MergeRequest{
+				Author: attnOther, Phase: tt.phase,
+				Reviewers: []ReviewerInfo{tt.me, reviewer(attnApprover, ReviewerNotStarted)},
+			}
+			assert.Equal(t, tt.want, mr.AwaitsReviewFrom(attnMe))
+		})
 	}
-	assert.Empty(t, mr.RolesOf(attnMe))
-	assert.False(t, mr.Concerns(attnMe))
-	assert.False(t, mr.NeedsAttention(attnMe))
 }
 
-func TestNonApproverAuthorStillConcernedWhenApproversExist(t *testing.T) {
-	mr := MergeRequest{
-		Author: attnMe, Phase: PhaseNeedsReview,
-		Reviewers: []ReviewerInfo{{Username: attnApprover, IsApprover: true}},
-	}
-	assert.Equal(t, []Role{RoleAuthor}, mr.RolesOf(attnMe))
-}
-
-func TestPlainReviewerIsConcernedWhenNoApproversExist(t *testing.T) {
-	mr := MergeRequest{
-		Author:    attnOther,
-		Reviewers: []ReviewerInfo{{Username: attnMe, State: ReviewerCommented}},
-	}
-	assert.Equal(t, []Role{RoleReviewer}, mr.RolesOf(attnMe))
-}
-
-func TestNeedsAttention_ApproverIsPrompted(t *testing.T) {
-	mr := MergeRequest{
-		Author: attnOther, Phase: PhaseNeedsReview,
-		Reviewers: []ReviewerInfo{{Username: attnMe, State: ReviewerNotStarted, IsApprover: true}},
-	}
-	assert.True(t, mr.NeedsAttention(attnMe))
-}
-
-func TestNeedsAttention_EmptyUsername(t *testing.T) {
-	mr := MergeRequest{Phase: PhaseReadyToMerge}
-	assert.False(t, mr.NeedsAttention(""))
-}
-
-func TestNeedsAttention_AuthorOfWaitingMRWithApproversIsNotPrompted(t *testing.T) {
+func TestAwaitsReviewFrom_NeverOnOwnMR(t *testing.T) {
 	mr := MergeRequest{
 		Author: attnMe, Phase: PhaseNeedsReview,
-		Reviewers: []ReviewerInfo{{Username: attnApprover, State: ReviewerNotStarted, IsApprover: true}},
+		Reviewers: []ReviewerInfo{reviewer(attnMe, ReviewerReReviewRequested)},
 	}
-	assert.False(t, mr.NeedsAttention(attnMe))
-	assert.True(t, mr.Concerns(attnMe), "the user's own MR stays visible")
+	assert.False(t, mr.AwaitsReviewFrom(attnMe))
+}
+
+func TestLaneFor_OptionalReviewerWithResolvedThreadsIsReviewing(t *testing.T) {
+	mr := MergeRequest{
+		Author: attnOther, Phase: PhaseNeedsReview,
+		Reviewers:    []ReviewerInfo{reviewer(attnMe, ReviewerNotStarted), reviewer(attnOther, ReviewerNotStarted)},
+		Participants: []Participant{{Username: attnMe}},
+	}
+	lane, ok := mr.LaneFor(attnMe)
+	assert.True(t, ok)
+	assert.Equal(t, LaneReviewing, lane)
+}
+
+func TestLaneFor_ParticipantOutsideReviewerList(t *testing.T) {
+	commented := MergeRequest{Author: attnOther, Phase: PhaseNeedsReview, Participants: []Participant{{Username: attnMe}}}
+	approved := MergeRequest{
+		Author: attnOther, Phase: PhaseNeedsReview,
+		Participants: []Participant{{Username: attnMe, Approved: true}},
+	}
+
+	lane, ok := commented.LaneFor(attnMe)
+	assert.True(t, ok)
+	assert.Equal(t, LaneReviewing, lane)
+
+	lane, ok = approved.LaneFor(attnMe)
+	assert.True(t, ok)
+	assert.Equal(t, LaneApproved, lane)
+}
+
+func TestLaneFor_OwnerWinsOverReviewer(t *testing.T) {
+	mr := MergeRequest{
+		Author: attnMe, Phase: PhaseNeedsReview,
+		Reviewers: []ReviewerInfo{approver(attnMe, ReviewerNotStarted), approver(attnOther, ReviewerNotStarted)},
+	}
+	lane, ok := mr.LaneFor(attnMe)
+	assert.True(t, ok)
+	assert.Equal(t, LaneWaitingForReviews, lane)
+}
+
+func TestLaneFor_NotConcerned(t *testing.T) {
+	_, ok := MergeRequest{Author: attnOther}.LaneFor(attnMe)
+	assert.False(t, ok)
+}
+
+func TestNeedsAttention(t *testing.T) {
+	tests := []struct {
+		name string
+		mr   MergeRequest
+		want bool
+	}{
+		{"owner, reviewers commented", MergeRequest{
+			Author: attnMe, Phase: PhaseNeedsAuthorAction,
+			Reviewers: []ReviewerInfo{reviewer(attnOther, ReviewerCommented)},
+		}, true},
+		{"owner, approved", MergeRequest{Author: attnMe, Phase: PhaseReadyToMerge}, true},
+		{"owner, waiting on reviewers", MergeRequest{
+			Author: attnMe, Phase: PhaseNeedsReview,
+			Reviewers: []ReviewerInfo{approver(attnApprover, ReviewerNotStarted)},
+		}, false},
+		{"owner, draft", MergeRequest{Author: attnMe, Phase: PhaseDraft}, false},
+		{"required reviewer, not started", MergeRequest{
+			Author: attnOther, Phase: PhaseNeedsReview,
+			Reviewers: []ReviewerInfo{reviewer(attnMe, ReviewerNotStarted)},
+		}, true},
+		{"optional reviewer, not started", MergeRequest{
+			Author: attnOther, Phase: PhaseNeedsReview,
+			Reviewers: []ReviewerInfo{reviewer(attnMe, ReviewerNotStarted), approver(attnApprover, ReviewerNotStarted)},
+		}, false},
+		{"reviewer, requested changes", MergeRequest{
+			Author: attnOther, Phase: PhaseNeedsAuthorAction,
+			Reviewers: []ReviewerInfo{reviewer(attnMe, ReviewerRequestedChanges)},
+		}, false},
+		{"reviewer asked to re-review", MergeRequest{
+			Author: attnOther, Phase: PhaseNeedsReview,
+			Reviewers: []ReviewerInfo{reviewer(attnMe, ReviewerReReviewRequested), approver(attnApprover, ReviewerNotStarted)},
+		}, true},
+		{"reviewer on a draft", MergeRequest{
+			Author: attnOther, Phase: PhaseDraft,
+			Reviewers: []ReviewerInfo{reviewer(attnMe, ReviewerNotStarted)},
+		}, false},
+		{"no user", MergeRequest{Phase: PhaseReadyToMerge}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			user := attnMe
+			if tt.name == "no user" {
+				user = ""
+			}
+			assert.Equal(t, tt.want, tt.mr.NeedsAttention(user))
+		})
+	}
 }
 
 // ruledReviewMR has reviewers alice, in a rule needing her approval, and bob
@@ -181,11 +351,12 @@ func TestNeedsReviewBy_OptionalRuleMemberIsNotAskedToReview(t *testing.T) {
 	assert.False(t, mr.NeedsReviewBy(testOther), "bob's approval is optional and he has not started")
 }
 
-func TestRolesOf_OptionalRuleMemberIsGatedOut(t *testing.T) {
+func TestConcerns_OptionalRuleMemberWhoNeverReviewedIsNotConcerned(t *testing.T) {
 	mr := ruledReviewMR()
 
-	assert.Contains(t, mr.RolesOf(testUsername), RoleReviewer)
-	assert.NotContains(t, mr.RolesOf(testOther), RoleReviewer, "only required approvers count once an MR has one")
+	assert.True(t, mr.Concerns(testUsername), "alice's approval is required")
+	assert.False(t, mr.Concerns(testOther), "bob's approval is optional and he has not started")
+	assert.True(t, mr.Concerns(userCarol), "carol approved, so she participated")
 }
 
 func TestClassifyPhase_OptionalApprovalIsNotAwaited(t *testing.T) {

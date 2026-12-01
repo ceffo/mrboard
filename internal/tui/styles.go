@@ -56,6 +56,7 @@ type Styles struct {
 	PillCommented               lip.Style
 	PillNotStarted              lip.Style
 	PillReReview                lip.Style
+	PillRequestedChanges        lip.Style
 	PopupBorder                 lip.Style
 	PopupDivider                lip.Style
 	PopupHint                   lip.Style
@@ -163,19 +164,20 @@ func NewStyles(th theme.Theme[ColorKey], isDark bool) Styles {
 			Border(lip.RoundedBorder()).
 			BorderForeground(c(Warning)).
 			Padding(0, 1),
-		CardTitle:       lip.NewStyle().Bold(true),
-		CardAuthor:      lip.NewStyle().Foreground(c(Info)).Bold(true),
-		CardMeta:        lip.NewStyle().Foreground(c(FgMedium)),
-		PillNotStarted:  lip.NewStyle().Foreground(c(Warning)),
-		PillCommented:   lip.NewStyle().Foreground(c(Info)),
-		PillReReview:    lip.NewStyle().Foreground(c(Accent)),
-		PillApproved:    lip.NewStyle().Foreground(c(Success)),
-		DurationUrgent:  lip.NewStyle().Foreground(c(Danger)).Bold(true),
-		DurationWarning: lip.NewStyle().Foreground(c(Warning)),
-		DurationOk:      lip.NewStyle().Foreground(c(FgMedium)),
-		EmptyColumn:     lip.NewStyle().Foreground(c(FgLow)).Italic(true),
-		ErrorMsg:        lip.NewStyle().Foreground(c(Danger)).Bold(true),
-		ScrollIndicator: lip.NewStyle().Foreground(c(Accent)),
+		CardTitle:            lip.NewStyle().Bold(true),
+		CardAuthor:           lip.NewStyle().Foreground(c(Info)).Bold(true),
+		CardMeta:             lip.NewStyle().Foreground(c(FgMedium)),
+		PillNotStarted:       lip.NewStyle().Foreground(c(Warning)),
+		PillCommented:        lip.NewStyle().Foreground(c(Info)),
+		PillReReview:         lip.NewStyle().Foreground(c(Accent)),
+		PillApproved:         lip.NewStyle().Foreground(c(Success)),
+		PillRequestedChanges: lip.NewStyle().Foreground(c(Danger)),
+		DurationUrgent:       lip.NewStyle().Foreground(c(Danger)).Bold(true),
+		DurationWarning:      lip.NewStyle().Foreground(c(Warning)),
+		DurationOk:           lip.NewStyle().Foreground(c(FgMedium)),
+		EmptyColumn:          lip.NewStyle().Foreground(c(FgLow)).Italic(true),
+		ErrorMsg:             lip.NewStyle().Foreground(c(Danger)).Bold(true),
+		ScrollIndicator:      lip.NewStyle().Foreground(c(Accent)),
 		DetailPanel: lip.NewStyle().
 			Border(lip.RoundedBorder()).
 			BorderForeground(c(Accent)).

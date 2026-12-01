@@ -36,6 +36,9 @@ const (
 	ReviewerCommented                              // left comments; ball is in author's court
 	ReviewerReReviewRequested                      // author re-requested; ball in reviewer's court
 	ReviewerApproved                               // approved (terminal unless revoked)
+	// ReviewerRequestedChanges: submitted a review asking for changes; ball is in
+	// author's court until the author re-requests review or the reviewer approves.
+	ReviewerRequestedChanges
 )
 
 // MRPhase classifies the overall state of a merge request.
@@ -49,6 +52,9 @@ const (
 	PhaseReadyToMerge                     // all threads resolved + enough approvals
 )
 
+// unknownName is the String of a value outside its enum.
+const unknownName = "unknown"
+
 // String returns the snake_case name used in JSON output and logs.
 func (s ReviewerState) String() string {
 	switch s {
@@ -60,8 +66,10 @@ func (s ReviewerState) String() string {
 		return "re_review_requested"
 	case ReviewerApproved:
 		return "approved"
+	case ReviewerRequestedChanges:
+		return "requested_changes"
 	default:
-		return "unknown"
+		return unknownName
 	}
 }
 
@@ -77,7 +85,7 @@ func (p MRPhase) String() string {
 	case PhaseReadyToMerge:
 		return "ready_to_merge"
 	default:
-		return "unknown"
+		return unknownName
 	}
 }
 
@@ -105,6 +113,18 @@ type ReviewerInfo struct {
 	WaitingSince time.Time
 	ApprovedAt   time.Time // zero unless State == ReviewerApproved
 	IsApprover   bool      // a required approver of the MR (MergeRequest.Approvers)
+}
+
+// WaitsOnAuthor reports whether the reviewer handed the ball to the author:
+// they commented or requested changes.
+func (r ReviewerInfo) WaitsOnAuthor() bool {
+	return r.State == ReviewerCommented || r.State == ReviewerRequestedChanges
+}
+
+// Participant is a user who took part in an MR's review.
+type Participant struct {
+	Username string
+	Approved bool // their approval currently stands
 }
 
 // FileDiff holds the diff for a single file in an MR.
@@ -182,6 +202,10 @@ type MergeRequest struct {
 
 	ReviewerSource bool // true when this MR came only from a reviewer-source fetch
 
+	// Participants are the users who commented on, approved or requested changes
+	// to the MR, reviewers or not, sorted by username (DeriveParticipants).
+	Participants []Participant
+
 	IssueType string // populated asynchronously; "" means not yet fetched or no linked ticket
 
 	// HeadSHA is the commit at the head of the MR's diff. A push moves it; comments,
@@ -243,7 +267,8 @@ func (mr MergeRequest) DisplayAssignee() string {
 // Evaluated in priority order per docs/domain-model.md.
 // mergeable is kept for caller compatibility but no longer drives phase assignment.
 // The "Approved" column (PhaseReadyToMerge) is entered when all IsApprover reviewers
-// have approved. If there are no designated approvers, the MR stays in NeedsReview.
+// have approved. With no designated approvers, the team still waits for one
+// approval: one approving reviewer, and none whose comments wait on the author.
 func ClassifyPhase(draft bool, _ bool, reviewers []ReviewerInfo) MRPhase {
 	if draft {
 		return PhaseDraft
@@ -257,13 +282,23 @@ func ClassifyPhase(draft bool, _ bool, reviewers []ReviewerInfo) MRPhase {
 			}
 		}
 	}
+	for _, r := range reviewers {
+		if r.State == ReviewerRequestedChanges {
+			return PhaseNeedsAuthorAction
+		}
+	}
 	if approverCount > 0 && approvedCount == approverCount {
 		return PhaseReadyToMerge
 	}
+	anyApproved := false
 	for _, r := range reviewers {
 		if r.State == ReviewerCommented {
 			return PhaseNeedsAuthorAction
 		}
+		anyApproved = anyApproved || r.State == ReviewerApproved
+	}
+	if approverCount == 0 && anyApproved {
+		return PhaseReadyToMerge
 	}
 	return PhaseNeedsReview
 }
@@ -277,7 +312,7 @@ func DeriveWaitingSince(phase MRPhase, reviewers []ReviewerInfo, createdAt time.
 	case PhaseNeedsAuthorAction:
 		var since time.Time
 		for _, r := range reviewers {
-			if r.State == ReviewerCommented && r.WaitingSince.After(since) {
+			if r.WaitsOnAuthor() && r.WaitingSince.After(since) {
 				since = r.WaitingSince
 			}
 		}

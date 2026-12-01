@@ -15,7 +15,9 @@ type FilterOptions struct {
 	SortDesc    bool
 	// Phases restricts visible open MRs to those whose Phase is true in the map.
 	// A merged MR has no phase and is never narrowed by it.
-	// nil or empty map means all phases are shown.
+	// nil or empty map means all phases are shown. Phases are board columns, so
+	// the point of view (MyView with a CurrentUser), whose columns are lanes,
+	// ignores them.
 	Phases map[domain.MRPhase]bool
 	// ExcludedAssignees hides MRs whose assignee is in the set.
 	// nil or empty slice means every assignee is shown.
@@ -53,8 +55,10 @@ func FilterAndSort(mrs []domain.MergeRequest, opts FilterOptions) []domain.Merge
 	return sortedMRs(mrs, opts.SortField, opts.SortDesc)
 }
 
+func pointOfView(opts FilterOptions) bool { return opts.MyView && opts.CurrentUser != "" }
+
 func filterByMyView(mrs []domain.MergeRequest, opts FilterOptions) []domain.MergeRequest {
-	if !opts.MyView || opts.CurrentUser == "" {
+	if !pointOfView(opts) {
 		return mrs
 	}
 	filtered := make([]domain.MergeRequest, 0, len(mrs))
@@ -67,7 +71,7 @@ func filterByMyView(mrs []domain.MergeRequest, opts FilterOptions) []domain.Merg
 }
 
 func filterByPhases(mrs []domain.MergeRequest, opts FilterOptions) []domain.MergeRequest {
-	if len(opts.Phases) == 0 {
+	if len(opts.Phases) == 0 || pointOfView(opts) {
 		return mrs
 	}
 	filtered := make([]domain.MergeRequest, 0, len(mrs))

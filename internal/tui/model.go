@@ -1020,7 +1020,8 @@ func (m Model) manualRefresh() (tea.Model, tea.Cmd) {
 	return m, tea.Batch(m.sp.Init(), resetTimer, m.startFetch(), sprintCmd)
 }
 
-// toggleView flips My View, which narrows the board and the load view alike.
+// toggleView flips My View: the board switches to the current user's point of
+// view (lanes, docs/adr/0017) and the load view narrows to what concerns them.
 func (m *Model) toggleView() {
 	if m.viewMode == domain.ViewMine {
 		m.viewMode = domain.ViewAll
@@ -2178,12 +2179,22 @@ func (m *Model) applyMRFilter() {
 	src := m.inFetchScope(m.allMRs)
 	mrs := mrsvc.FilterAndSort(src, m.filterOptions())
 	displayMRs := visibleMRs(mrs, m.currentUser)
+	m.board.SetLayout(m.boardLayout())
 	m.board.SetAttention(attentionKeys(displayMRs, m.currentUser))
 	m.selected = m.board.SetMRs(displayMRs, m.selected)
 	m.header.SetMRs(displayMRs)
 	m.header.SetFilterState(len(src), m.headerFilterState())
 	m.setHeaderSprint()
 	m.refreshLoad()
+}
+
+// boardLayout is the lane layout from the current user's point of view while
+// My View is on, and the phase layout otherwise.
+func (m *Model) boardLayout() boardLayout {
+	if m.viewMode == domain.ViewMine && m.currentUser != "" {
+		return laneLayout(m.currentUser)
+	}
+	return phaseLayout()
 }
 
 // setHeaderSprint hands the header the held sprint, or clears it.
@@ -2222,16 +2233,20 @@ func (m *Model) filterOptions() mrsvc.FilterOptions {
 func (m *Model) headerFilterState() headerFilterState {
 	s := headerFilterState{
 		Mine:      m.viewMode == domain.ViewMine,
+		Viewer:    m.currentUser,
 		Sprint:    m.sprintFilterActive,
 		Assignees: len(m.filter.ExcludedAssignees),
 		Reviewers: len(m.filter.ExcludedReviewers),
 		Tickets:   len(m.filter.ExcludedTicketKeys),
 	}
 	// A nil Phases map means every phase is shown; a non-nil one always carries
-	// all four, so the hidden count is however many are set false.
-	for _, shown := range m.filter.Phases {
-		if !shown {
-			s.Columns++
+	// all four, so the hidden count is however many are set false. The lane
+	// layout ignores phases, so it hides none.
+	if m.boardLayout().viewer == "" {
+		for _, shown := range m.filter.Phases {
+			if !shown {
+				s.Columns++
+			}
 		}
 	}
 	if m.filter.ExcludeTicketless {

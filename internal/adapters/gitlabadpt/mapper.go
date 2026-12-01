@@ -34,35 +34,35 @@ const detailedMergeStatusMergeable = "mergeable"
 // approvedBody is the GitLab system note body emitted when a reviewer approves.
 const approvedBody = "approved this merge request"
 
+// systemNoteEvent classifies a system note, or reports false for one that
+// carries no review action.
+func systemNoteEvent(body, author string, t time.Time) (domain.DiscussionEvent, bool) {
+	switch body {
+	case approvedBody:
+		return domain.DiscussionEvent{AuthorUsername: author, Timestamp: t, Kind: domain.KindApproval}, true
+	}
+	if username := extractReReviewUsername(body); username != "" {
+		return domain.DiscussionEvent{AuthorUsername: username, Timestamp: t, Kind: domain.KindReReviewRequest}, true
+	}
+	return domain.DiscussionEvent{}, false
+}
+
 // normalizeDiscussionEventsREST converts REST discussions to domain.DiscussionEvents.
-// Resolved threads are skipped so a resolved reviewer comment does not keep the
-// MR in NeedsAuthorAction.
+// Notes of a resolved thread are flagged Resolved, so a resolved reviewer
+// comment counts as participation without keeping the MR in NeedsAuthorAction.
 func normalizeDiscussionEventsREST(discussions []*gl.Discussion) []domain.DiscussionEvent {
 	var events []domain.DiscussionEvent
 	for _, d := range discussions {
-		if len(d.Notes) > 0 && d.Notes[0].Resolvable && d.Notes[0].Resolved {
-			continue
-		}
+		resolved := len(d.Notes) > 0 && d.Notes[0].Resolvable && d.Notes[0].Resolved
 		for _, note := range d.Notes {
 			if note.CreatedAt == nil {
 				continue
 			}
 			t := *note.CreatedAt
 			if note.System {
-				if note.Body == approvedBody {
-					events = append(events, domain.DiscussionEvent{
-						AuthorUsername: note.Author.Username,
-						Timestamp:      t,
-						Kind:           domain.KindApproval,
-					})
-					continue
-				}
-				if username := extractReReviewUsername(note.Body); username != "" {
-					events = append(events, domain.DiscussionEvent{
-						AuthorUsername: username,
-						Timestamp:      t,
-						Kind:           domain.KindReReviewRequest,
-					})
+				if e, ok := systemNoteEvent(note.Body, note.Author.Username, t); ok {
+					e.Resolved = resolved
+					events = append(events, e)
 				}
 				continue
 			}
@@ -70,20 +70,19 @@ func normalizeDiscussionEventsREST(discussions []*gl.Discussion) []domain.Discus
 				AuthorUsername: note.Author.Username,
 				Timestamp:      t,
 				Kind:           domain.KindComment,
+				Resolved:       resolved,
 			})
 		}
 	}
 	return events
 }
 
-// normalizeDiscussionEventsGQL converts GQL discussions to domain.DiscussionEvents.
-// Resolved threads are skipped for the same reason as the REST version.
+// normalizeDiscussionEventsGQL converts GQL discussions to domain.DiscussionEvents,
+// flagging resolved threads like the REST version.
 func normalizeDiscussionEventsGQL(discussions []pkggitlab.GQLDiscussion) []domain.DiscussionEvent {
 	var events []domain.DiscussionEvent
 	for _, d := range discussions {
-		if len(d.Notes.Nodes) > 0 && d.Notes.Nodes[0].Resolvable && d.Notes.Nodes[0].Resolved {
-			continue
-		}
+		resolved := len(d.Notes.Nodes) > 0 && d.Notes.Nodes[0].Resolvable && d.Notes.Nodes[0].Resolved
 		for _, note := range d.Notes.Nodes {
 			if note.CreatedAt == "" {
 				continue
@@ -93,20 +92,9 @@ func normalizeDiscussionEventsGQL(discussions []pkggitlab.GQLDiscussion) []domai
 				continue
 			}
 			if note.System {
-				if note.Body == approvedBody {
-					events = append(events, domain.DiscussionEvent{
-						AuthorUsername: note.Author.Username,
-						Timestamp:      t,
-						Kind:           domain.KindApproval,
-					})
-					continue
-				}
-				if username := extractReReviewUsername(note.Body); username != "" {
-					events = append(events, domain.DiscussionEvent{
-						AuthorUsername: username,
-						Timestamp:      t,
-						Kind:           domain.KindReReviewRequest,
-					})
+				if e, ok := systemNoteEvent(note.Body, note.Author.Username, t); ok {
+					e.Resolved = resolved
+					events = append(events, e)
 				}
 				continue
 			}
@@ -114,6 +102,7 @@ func normalizeDiscussionEventsGQL(discussions []pkggitlab.GQLDiscussion) []domai
 				AuthorUsername: note.Author.Username,
 				Timestamp:      t,
 				Kind:           domain.KindComment,
+				Resolved:       resolved,
 			})
 		}
 	}
@@ -328,6 +317,7 @@ func MapMR(
 		UpdatedAt:      mrUpdatedAt,
 		OpenThreads:    openThreads,
 		RoundTripCount: domain.CountRoundTrips(events),
+		Participants:   domain.DeriveParticipants(events, approvedBy),
 	}
 	if mr.Author != nil {
 		domainMR.Author = mr.Author.Username
@@ -398,6 +388,27 @@ func projectPathFromRef(refs *gl.IssueReferences) string {
 	return ""
 }
 
+// reportedStates maps each reviewer's GitLab review state onto the domain
+// states it can express. APPROVED and UNAPPROVED are left out: the approval set
+// is the authority on approvals.
+func reportedStates(reviewers []pkggitlab.GQLReviewer) map[string]domain.ReviewerState {
+	out := make(map[string]domain.ReviewerState, len(reviewers))
+	for _, r := range reviewers {
+		if r.MergeRequestInteraction == nil {
+			continue
+		}
+		switch r.MergeRequestInteraction.ReviewState {
+		case "UNREVIEWED", "REVIEW_STARTED":
+			out[r.Username] = domain.ReviewerNotStarted
+		case "REVIEWED":
+			out[r.Username] = domain.ReviewerCommented
+		case "REQUESTED_CHANGES":
+			out[r.Username] = domain.ReviewerRequestedChanges
+		}
+	}
+	return out
+}
+
 // MapMRFromGraphQL converts a GitLab GraphQL MR response into a domain.MergeRequest.
 // If the MR's discussions overflowed (hasNextPage=true) the caller should have already
 // logged a warning; this function uses whatever data was returned.
@@ -414,7 +425,8 @@ func MapMRFromGraphQL(mr pkggitlab.GQLMergeRequest) domain.MergeRequest {
 	updatedAt, _ := time.Parse(time.RFC3339, mr.UpdatedAt) //nolint:errcheck
 
 	events := normalizeDiscussionEventsGQL(mr.Discussions.Nodes)
-	reviewers := domain.DeriveReviewerInfos(refs, events, approvedBy, createdAt)
+	reviewers := domain.ApplyReportedStates(
+		domain.DeriveReviewerInfos(refs, events, approvedBy, createdAt), reportedStates(mr.Reviewers.Nodes))
 	openThreads := countOpenThreads(gqlThreadStates(mr.Discussions.Nodes))
 
 	domainMR := domain.MergeRequest{
@@ -434,6 +446,7 @@ func MapMRFromGraphQL(mr pkggitlab.GQLMergeRequest) domain.MergeRequest {
 		UpdatedAt:      updatedAt,
 		OpenThreads:    openThreads,
 		RoundTripCount: domain.CountRoundTrips(events),
+		Participants:   domain.DeriveParticipants(events, approvedBy),
 	}
 	domainMR.ApplyApproverRules(approverRulesFromGQLRules(mr.ApprovalState.Rules))
 	if mr.MergedAt != "" {
@@ -459,7 +472,8 @@ func MapMRFromGraphQL(mr pkggitlab.GQLMergeRequest) domain.MergeRequest {
 // that diffGQLStage judged unchanged (updatedAt matched the previous snapshot
 // and the live approvedBy set matched the cache), per docs/adr/0005 "What the
 // cache is allowed to answer for": the cached MR answers only for the
-// discussion-derived fields (Reviewers, OpenThreads, RoundTripCount) — no
+// discussion-derived fields (Reviewers, OpenThreads, RoundTripCount,
+// Participants) — no
 // discussions were fetched, so there is no fresher data for them. Every other
 // field is phase-1's freshly-fetched value, including DetailedMergeStatus,
 // which is not covered by updatedAt and can silently change (mergeable ->
@@ -477,7 +491,8 @@ func MergeMRFromGraphQL(mr pkggitlab.GQLMergeRequest, cached domain.MergeRequest
 	createdAt, _ := time.Parse(time.RFC3339, mr.CreatedAt) //nolint:errcheck
 	updatedAt, _ := time.Parse(time.RFC3339, mr.UpdatedAt) //nolint:errcheck
 
-	reviewers := append([]domain.ReviewerInfo(nil), cached.Reviewers...)
+	reviewers := domain.ApplyReportedStates(
+		append([]domain.ReviewerInfo(nil), cached.Reviewers...), reportedStates(mr.Reviewers.Nodes))
 
 	domainMR := domain.MergeRequest{
 		ID:             parseGIDNumericSafe(mr.ID),
@@ -496,6 +511,7 @@ func MergeMRFromGraphQL(mr pkggitlab.GQLMergeRequest, cached domain.MergeRequest
 		UpdatedAt:      updatedAt,
 		OpenThreads:    cached.OpenThreads,
 		RoundTripCount: cached.RoundTripCount,
+		Participants:   append([]domain.Participant(nil), cached.Participants...),
 	}
 	domainMR.ApplyApproverRules(approverRulesFromGQLRules(mr.ApprovalState.Rules))
 	if len(mr.Assignees.Nodes) > 0 {

@@ -36,7 +36,9 @@ covers only the shape.
 | `time_open` | string | Same format, since the MR was created. |
 | `merged_at` | string or `null` | `null` for an open MR; RFC 3339 for a merged one. Merged MRs only appear with `--merged-since`. |
 | `round_trips` | number | How many times the MR bounced between reviewer and author (re-review requests). `0` when none. |
+| `participants` | array of participant | Everyone who commented on, approved or requested changes to the MR, reviewer or not, sorted by username; `[]` when none. |
 | `roles` | array of string | The user's connection to the MR; see [Keys relative to `current_user`](#keys-relative-to-current_user). `[]` when none. |
+| `lane` | string or `null` | The MR's lane in the user's point of view; see below. `null` when the MR does not concern the user. |
 | `needs_attention` | boolean | `true` when the ball is in the user's court; see below. `false` otherwise. |
 | `needs_my_review` | boolean | `true` when the user is expected to review the MR; see below. `false` otherwise. |
 | `review_size` | number or `null` | Changed lines counted toward review size after the configured exclusions. `null` when the MR's diff stats are unknown. |
@@ -50,45 +52,59 @@ covers only the shape.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `username` | string | Reviewer's GitLab username. |
-| `state` | string | One of `not_started`, `commented`, `re_review_requested`, `approved`, `unknown`. |
+| `state` | string | One of `not_started`, `commented`, `re_review_requested`, `approved`, `requested_changes`, `unknown`. |
 | `is_approver` | boolean | `true` when the reviewer is a required approver of the MR: a member of an approval rule that needs every member's approval, or of `approvers_mrboard` ([ADR-0016](adr/0016-required-approvers.md)). `false` otherwise, including for a member of a rule needing only some of its members (1 of 5) and for a member GitLab does not let approve this MR (an author or committer, when the project prevents their approval). |
+
+### `participants` entries
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `username` | string | Participant's GitLab username. |
+| `approved` | boolean | `true` when their approval currently stands. `false` for a commenter, and for an approval since revoked. |
+
+Comments in resolved threads count: resolving a thread does not undo taking part.
 
 ## Keys relative to `current_user`
 
-`roles`, `needs_attention` and `needs_my_review` are computed for the `current_user` set in the
-mrboard config ([docs/configuration.md](configuration.md)). With no `current_user`, `roles` is `[]`
-and both booleans are `false` on every MR.
+`roles`, `lane`, `needs_attention` and `needs_my_review` are computed for the `current_user` set in
+the mrboard config ([docs/configuration.md](configuration.md)). With no `current_user`, `roles` is
+`[]`, `lane` is `null` and both booleans are `false` on every MR.
 
 `roles` lists, in this fixed order, each of:
 
 - `author` — the user authored the MR.
 - `assignee` — the user is the MR's assignee.
-- `reviewer` — the user is in the reviewer list, in any state, **subject to the approver gate**.
+- `reviewer` — the user is in the reviewer list, in any state, required or not.
+- `participant` — the user is in `participants`.
 
-**Approver gate** ([ADR-0013](adr/0013-my-view-visibility-and-attention.md)): when the MR
-designates approvers (some `reviewer_states` entry has `is_approver: true`), only an approver
-counts as a reviewer. A non-approver reviewer on such an MR has no `reviewer` role, so `roles`
-lacks `reviewer` even though the user appears in `reviewer_states`. On an MR with no designated
-approvers, every listed reviewer counts.
+`lane` places the MR in the user's point of view ([ADR-0017](adr/0017-point-of-view-mode.md)). The
+MR concerns the user when they are its author or assignee, a **required reviewer** (a reviewer with
+`is_approver: true`, or the MR's only reviewer), or a participant. Otherwise `lane` is `null`. When
+the user is author or assignee, that role decides the lane:
 
-`needs_attention` is `true` when:
+| `lane` | As author or assignee | As reviewer or participant |
+| --- | --- | --- |
+| `working` | `phase` is `draft`, or the MR has no reviewers | — |
+| `rework` | `phase` is `needs_author_action`: a reviewer commented or requested changes | — |
+| `waiting_for_reviews` | `phase` is `needs_review` with at least one reviewer | — |
+| `reviewing` | — | any `state` but `approved`; a participant outside the reviewer list who has not approved |
+| `approved` | `phase` is `ready_to_merge` | `state` is `approved`, or a participant whose approval stands |
 
-- the user is author or assignee and `phase` is `needs_author_action` or `ready_to_merge`; or
-- the user counts as a reviewer (gate above) and their `state` is `not_started` or
-  `re_review_requested`.
-
-It is always `false` for a `draft`.
+`needs_attention` is `true` when the user's review is awaited (a non-draft MR where their `state`
+is `re_review_requested`, or `not_started` as a required reviewer), or when they are author or
+assignee and `lane` is `rework` or `approved`.
 
 `needs_my_review` is `true` when the MR is open (`merged_at` is `null`), not a `draft`, and the
 user's own `reviewer_states` entry has:
 
 - `is_approver: true`, in any `state` except `approved`; or
-- `state` `commented` or `re_review_requested`.
+- `state` `commented`, `requested_changes` or `re_review_requested`.
 
-It reads the user's entry directly, **without the approver gate**: a non-approver reviewer who
-commented on an MR that designates approvers still gets `true`, though `roles` lacks `reviewer`.
-A user eligible under an approval rule but absent from `reviewer_states` gets `false`. It differs
-from `needs_attention`: it counts `commented`, and counts `not_started` only for an approver.
+It measures review workload for the load view ([ADR-0015](adr/0015-review-load-view.md)), not
+the point of view: a reviewer who commented or requested changes still owes a review. A user
+eligible under an approval rule but absent from `reviewer_states` gets `false`. It differs from
+`needs_attention`: it counts `commented` and `requested_changes`, and counts `not_started` only for
+an approver.
 An approver who has already approved gets `false`.
 
 ## Filtering with `--needs-my-review`

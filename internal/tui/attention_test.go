@@ -37,8 +37,8 @@ func TestBoardSetMRs_MarksAttentionCards(t *testing.T) {
 	b.SetAttention(attentionKeys([]domain.MergeRequest{needs, waits}, "me"))
 	b.SetMRs([]domain.MergeRequest{needs, waits}, domain.MRKey{})
 
-	ready := b.columns[domain.PhaseReadyToMerge].cards
-	review := b.columns[domain.PhaseNeedsReview].cards
+	ready := b.columns[3].cards
+	review := b.columns[1].cards
 	require.Len(t, ready, 1)
 	require.Len(t, review, 1)
 	assert.True(t, ready[0].attention)

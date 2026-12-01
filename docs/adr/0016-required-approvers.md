@@ -68,7 +68,8 @@ announcement ledger records and compares against the live MR (ADR-0014).
 ## Consequences
 
 - An MR whose only rules are optional has no approvers: like an MR without rules, every reviewer
-  counts and the MR never reaches the Approved column (phase rule 2 in `docs/domain-model.md`).
+  counts. Amended by ADR-0017: such an MR reaches the Approved column once one reviewer approves and
+  no reviewer's comments wait on the author (phase rule 5 in `docs/domain-model.md`).
 - **Locked approvers follow the same meaning.** The approver editor locks (`🔒 <rule>`) only the
   members of an unmanaged rule that requires every member (`LockedApprovers`). A member of an
   optional rule is an ordinary row: ticking them adds them to `approvers_mrboard`, which makes them

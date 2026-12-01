@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
+	lip "charm.land/lipgloss/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -95,4 +97,84 @@ func TestBoardWidget_SetMRs_AbsentMR_ColumnEmpty_FallsBackToFirstNonEmpty(t *tes
 	selected = b.SetMRs([]domain.MergeRequest{mrReview}, selected)
 
 	assert.Equal(t, mrReview.Key(), selected, "expected fallback to the first non-empty column")
+}
+
+func columnNames(b boardWidget) []string {
+	names := make([]string, len(b.columns))
+	for i, c := range b.columns {
+		names[i] = c.name
+	}
+	return names
+}
+
+func TestBoardWidget_LaneLayout_PlacesByPointOfView(t *testing.T) {
+	const me, other = "me", "other"
+	mine := domain.MergeRequest{
+		ProjectID: 1, IID: 1, Author: me, Phase: domain.PhaseNeedsReview,
+		Reviewers: []domain.ReviewerInfo{{Username: other}},
+	}
+	toReview := domain.MergeRequest{
+		ProjectID: 1, IID: 2, Author: other, Phase: domain.PhaseNeedsReview,
+		Reviewers: []domain.ReviewerInfo{{Username: me}},
+	}
+	unrelated := domain.MergeRequest{ProjectID: 1, IID: 3, Author: other, Phase: domain.PhaseNeedsReview}
+	b := newTestBoard()
+
+	b.SetLayout(laneLayout(me))
+	b.SetMRs([]domain.MergeRequest{mine, toReview, unrelated}, toReview.Key())
+
+	assert.Equal(t, []string{"Working", "Rework", "Waiting for Reviews", "Reviewing", "Approved"},
+		columnNames(b))
+	require.Len(t, b.columns[3].cards, 1)
+	assert.Equal(t, toReview.Key(), b.columns[3].cards[0].mr.Key())
+	require.Len(t, b.columns[2].cards, 1)
+	assert.Equal(t, mine.Key(), b.columns[2].cards[0].mr.Key())
+	assert.Equal(t, 3, b.focusedCol, "focus follows the selected MR into its lane")
+}
+
+func TestBoardWidget_LaneLayout_AttentionCardsComeFirst(t *testing.T) {
+	const me = "me"
+	reviewed := domain.MergeRequest{
+		ProjectID: 1, IID: 1, Author: "a", Phase: domain.PhaseNeedsAuthorAction,
+		Reviewers: []domain.ReviewerInfo{{Username: me, State: domain.ReviewerCommented}},
+	}
+	awaiting := domain.MergeRequest{
+		ProjectID: 1, IID: 2, Author: "b", Phase: domain.PhaseNeedsReview,
+		Reviewers: []domain.ReviewerInfo{{Username: me, State: domain.ReviewerReReviewRequested}},
+	}
+	b := newTestBoard()
+	b.SetLayout(laneLayout(me))
+	b.SetAttention(map[domain.MRKey]bool{awaiting.Key(): true})
+
+	b.SetMRs([]domain.MergeRequest{reviewed, awaiting}, domain.MRKey{})
+
+	require.Len(t, b.columns[3].cards, 2)
+	assert.Equal(t, awaiting.Key(), b.columns[3].cards[0].mr.Key(), "the review I owe sorts above one I am done with")
+	assert.Equal(t, reviewed.Key(), b.columns[3].cards[1].mr.Key())
+}
+
+func TestBoardWidget_SetLayout_BackToPhasesClampsFocus(t *testing.T) {
+	b := newTestBoard()
+	b.SetLayout(laneLayout("me"))
+	b.setFocusedCol(4)
+
+	b.SetLayout(phaseLayout())
+
+	assert.Len(t, b.columns, 4)
+	assert.Equal(t, 3, b.focusedCol)
+	assert.True(t, b.columns[3].focused)
+}
+
+func TestBoardWidget_LaneLayout_TitlesFitNarrowColumns(t *testing.T) {
+	b := newBoardWidget(
+		NewStyles(LoadThemeByName("default"), true), 100, 24,
+		IssueTypeIconResolver{}, domain.NewTicketKeyMatcher(false),
+	)
+	b.SetLayout(laneLayout("me"))
+
+	for i, c := range b.columns {
+		for _, line := range strings.Split(c.render(), "\n") {
+			assert.LessOrEqual(t, lip.Width(line), c.width, "column %d (%s) overflows its width", i, c.name)
+		}
+	}
 }
