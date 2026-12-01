@@ -36,7 +36,10 @@ const (
 // field carries a name: the bar's job is to report that a dimension is
 // narrowing the board and by how much, and the Filters tab answers which.
 type headerFilterState struct {
-	Mine      bool
+	Mine bool
+	// Viewer is whose point of view the board shows while Mine is set; the
+	// segment reads "@viewer", or "me" when it is empty.
+	Viewer    string
 	Sprint    bool
 	Columns   int // phase columns hidden, of the four the board draws
 	Assignees int
@@ -268,7 +271,11 @@ type filterSegment struct {
 func (h headerWidget) filterSegments() []filterSegment {
 	var segs []filterSegment
 	if h.filter.Mine {
-		segs = append(segs, filterSegment{piece: pieceMine, text: "me", scope: true})
+		text := "me"
+		if h.filter.Viewer != "" {
+			text = "@" + h.filter.Viewer
+		}
+		segs = append(segs, filterSegment{piece: pieceMine, text: text, scope: true})
 	}
 	if h.filter.Sprint {
 		segs = append(segs, filterSegment{piece: pieceSprint, text: "sprint", scope: true})

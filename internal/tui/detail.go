@@ -269,7 +269,7 @@ func mrPhaseLabel(p domain.MRPhase) string {
 	case domain.PhaseReadyToMerge:
 		return phaseLabelReady
 	default:
-		return "Unknown"
+		return unknownLabel
 	}
 }
 

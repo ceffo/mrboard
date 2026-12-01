@@ -24,6 +24,7 @@ func TestReviewerIcon(t *testing.T) {
 		{"re-review requested, basic reviewer", domain.ReviewerReReviewRequested, false, "🔄"},
 		{"approved, approver", domain.ReviewerApproved, true, "✓"},
 		{"approved, basic reviewer", domain.ReviewerApproved, false, "✓"},
+		{"requested changes", domain.ReviewerRequestedChanges, false, "✋"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -8,20 +8,14 @@ import (
 	"github.com/ceffo/mrboard/internal/domain"
 )
 
-const (
-	numColumns  = 4
-	minColWidth = 10
-)
+const minColWidth = 10
 
-type boardWidget struct {
-	columns      [4]columnWidget
-	focusedCol   int
-	styles       Styles
-	iconResolver IssueTypeIconResolver
-	keyMatcher   domain.TicketKeyMatcher
-	attention    map[domain.MRKey]bool
-	width        int
-	height       int
+// boardLayout is the set of columns the board shows and the rule placing each
+// MR in one of them. The phase layout is the team's board; the lane layout is
+// one user's point of view (docs/adr/0017). It is a plain value so a Model
+// holding it stays comparable.
+type boardLayout struct {
+	viewer string // set for the lane layout: whose point of view it is
 }
 
 var phaseOrder = [4]domain.MRPhase{
@@ -31,17 +25,94 @@ var phaseOrder = [4]domain.MRPhase{
 	domain.PhaseReadyToMerge,
 }
 
+// phaseLayout places each MR in its phase's column.
+func phaseLayout() boardLayout { return boardLayout{} }
+
+// laneLayout places each MR in its lane from username's point of view; an MR
+// that does not concern them is left off.
+func laneLayout(username string) boardLayout { return boardLayout{viewer: username} }
+
+func (l boardLayout) names() []string {
+	if l.viewer == "" {
+		names := make([]string, len(phaseOrder))
+		for i, p := range phaseOrder {
+			names[i] = phaseName(p)
+		}
+		return names
+	}
+	names := make([]string, len(domain.Lanes))
+	for i, lane := range domain.Lanes {
+		names[i] = laneName(lane)
+	}
+	return names
+}
+
+// place returns the index of the column the MR belongs in, and false to leave
+// it off the board.
+func (l boardLayout) place(mr domain.MergeRequest) (int, bool) {
+	if l.viewer == "" {
+		for i, p := range phaseOrder {
+			if mr.Phase == p {
+				return i, true
+			}
+		}
+		return 0, false
+	}
+	lane, ok := mr.LaneFor(l.viewer)
+	if !ok {
+		return 0, false
+	}
+	for i, candidate := range domain.Lanes {
+		if candidate == lane {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+type boardWidget struct {
+	layout       boardLayout
+	columns      []columnWidget
+	focusedCol   int
+	styles       Styles
+	iconResolver IssueTypeIconResolver
+	keyMatcher   domain.TicketKeyMatcher
+	attention    map[domain.MRKey]bool
+	width        int
+	height       int
+}
+
 func newBoardWidget(
 	styles Styles, width, height int, iconResolver IssueTypeIconResolver, keyMatcher domain.TicketKeyMatcher,
 ) boardWidget {
 	b := boardWidget{styles: styles, iconResolver: iconResolver, keyMatcher: keyMatcher, width: width, height: height}
-	widths := columnWidths(width)
-	for i, phase := range phaseOrder {
-		b.columns[i] = newColumnWidget(phase, styles, widths[i], height, iconResolver, keyMatcher)
-		b.columns[i].SetActive(true)
-	}
-	b.columns[0].SetFocused(true)
+	b.SetLayout(phaseLayout())
 	return b
+}
+
+// SetLayout switches the board's columns. Cards are placed on the next SetMRs;
+// focus stays on the same column index, clamped to the new column count. The
+// columns are kept when the names are unchanged, so scroll and focus survive
+// a refresh.
+func (b *boardWidget) SetLayout(l boardLayout) {
+	names := l.names()
+	same := len(names) == len(b.columns)
+	for i := 0; same && i < len(names); i++ {
+		same = b.columns[i].name == names[i]
+	}
+	b.layout = l
+	if same {
+		return
+	}
+	active := len(b.columns) == 0 || b.columns[0].active
+	widths := columnWidths(b.width, len(names))
+	b.columns = make([]columnWidget, len(names))
+	for i, name := range names {
+		b.columns[i] = newColumnWidget(name, b.styles, widths[i], b.height, b.iconResolver, b.keyMatcher)
+		b.columns[i].SetActive(active)
+	}
+	b.focusedCol = min(b.focusedCol, len(b.columns)-1)
+	b.columns[b.focusedCol].SetFocused(true)
 }
 
 // SetStyles updates styles on the board, all its columns, and all existing cards.
@@ -66,26 +137,23 @@ func (b *boardWidget) SetActive(v bool) {
 func (b *boardWidget) SetSize(width, height int) {
 	b.width = width
 	b.height = height
-	widths := columnWidths(width)
+	widths := columnWidths(width, len(b.columns))
 	for i := range b.columns {
 		b.columns[i].SetWidth(widths[i])
 		b.columns[i].SetHeight(height)
 	}
 }
 
-// columnWidths distributes totalWidth across numColumns evenly, giving the
+// columnWidths distributes totalWidth across n columns evenly, giving the
 // remainder pixels to the last column so no space is wasted on the right edge.
-func columnWidths(totalWidth int) [numColumns]int {
-	base := max(totalWidth/numColumns, minColWidth)
-	remainder := totalWidth - base*numColumns
-	if remainder < 0 {
-		remainder = 0
-	}
-	var w [numColumns]int
+func columnWidths(totalWidth, n int) []int {
+	base := max(totalWidth/n, minColWidth)
+	remainder := max(totalWidth-base*n, 0)
+	w := make([]int, n)
 	for i := range w {
 		w[i] = base
 	}
-	w[numColumns-1] += remainder
+	w[n-1] += remainder
 	return w
 }
 
@@ -98,7 +166,7 @@ func (b *boardWidget) SetAttention(keys map[domain.MRKey]bool) { b.attention = k
 // restoration by construction (see docs/adr/0005 "Selection identity").
 //
 // If selected is still present in mrs, focus follows it — including across
-// columns, when its phase changed. Otherwise (merged, closed, or filtered
+// columns, when its phase or lane changed. Otherwise (merged, closed, or filtered
 // out) focus stays in the same column at the same row index, clamped to the
 // column's new length, falling back to the first non-empty column if that
 // column is now empty. It returns the key of whichever card focus lands on,
@@ -107,14 +175,14 @@ func (b *boardWidget) SetMRs(mrs []domain.MergeRequest, selected domain.MRKey) d
 	prevCol := b.focusedCol
 	prevIdx := b.columns[prevCol].focusIdx
 
-	var byPhase [numColumns][]domain.MergeRequest
+	byColumn := make([][]domain.MergeRequest, len(b.columns))
 	for _, mr := range mrs {
-		if idx := int(mr.Phase); idx >= 0 && idx < numColumns {
-			byPhase[idx] = append(byPhase[idx], mr)
+		if idx, ok := b.layout.place(mr); ok && idx < len(byColumn) {
+			byColumn[idx] = append(byColumn[idx], mr)
 		}
 	}
 	for i := range b.columns {
-		b.columns[i].SetCards(byPhase[i])
+		b.columns[i].SetCards(byColumn[i])
 		for j := range b.columns[i].cards {
 			b.columns[i].cards[j].attention = b.attention[b.columns[i].cards[j].mr.Key()]
 		}
@@ -166,7 +234,7 @@ func (b *boardWidget) MoveLeft() {
 }
 
 func (b *boardWidget) MoveRight() {
-	if b.focusedCol < numColumns-1 {
+	if b.focusedCol < len(b.columns)-1 {
 		prevIdx := b.columns[b.focusedCol].focusIdx
 		b.setFocusedCol(b.focusedCol + 1)
 		b.columns[b.focusedCol].ClampFocusTo(prevIdx)
@@ -185,7 +253,7 @@ func (b boardWidget) Update(_ tea.Msg) (tea.Model, tea.Cmd) { return b, nil }
 func (b boardWidget) View() tea.View                        { return tea.NewView(b.render()) }
 
 func (b boardWidget) render() string {
-	cols := make([]string, numColumns)
+	cols := make([]string, len(b.columns))
 	for i := range b.columns {
 		cols[i] = b.columns[i].render()
 	}
