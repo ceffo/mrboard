@@ -84,14 +84,15 @@ the user is author or assignee, that role decides the lane:
 
 | `lane` | As author or assignee | As reviewer or participant |
 | --- | --- | --- |
-| `working` | `phase` is `draft` or `needs_author_action`, or the MR has no reviewers | — |
-| `needs_review` | — | non-draft, and `state` is `re_review_requested`, or `not_started` as a required reviewer |
+| `working` | `phase` is `draft`, or the MR has no reviewers | — |
+| `rework` | `phase` is `needs_author_action`: a reviewer commented or requested changes | — |
 | `waiting_for_reviews` | `phase` is `needs_review` with at least one reviewer | — |
-| `waiting_on_author` | — | any other `state` but `approved`, or a draft; a participant outside the reviewer list who has not approved |
+| `reviewing` | — | any `state` but `approved`; a participant outside the reviewer list who has not approved |
 | `approved` | `phase` is `ready_to_merge` | `state` is `approved`, or a participant whose approval stands |
 
-`needs_attention` is `true` when `lane` is `needs_review`, or when the user is author or assignee
-and `phase` is `needs_author_action` or `ready_to_merge`.
+`needs_attention` is `true` when the user's review is awaited (a non-draft MR where their `state`
+is `re_review_requested`, or `not_started` as a required reviewer), or when they are author or
+assignee and `lane` is `rework` or `approved`.
 
 `needs_my_review` is `true` when the MR is open (`merged_at` is `null`), not a `draft`, and the
 user's own `reviewer_states` entry has:

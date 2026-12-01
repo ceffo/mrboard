@@ -39,29 +39,30 @@ func (mr MergeRequest) RolesOf(username string) []Role {
 // Unlike MRPhase, which belongs to the MR, a lane is relative to a user.
 type Lane int
 
-// Lane values, in board order.
+// Lane values, in board order. The first three and the last follow the user's
+// own MRs; Reviewing holds everyone else's MRs the user reviews.
 const (
-	LaneWorking           Lane = iota // the user's own MR: draft, unreviewed, or rework asked
-	LaneNeedsReview                   // the user owes a review
+	LaneWorking           Lane = iota // the user's own MR: draft, or no reviewers yet
+	LaneRework                        // the user's own MR: a reviewer commented or requested changes
 	LaneWaitingForReviews             // the user's own MR waits on its reviewers
-	LaneWaitingOnAuthor               // the user reviewed; the ball is with the author
+	LaneReviewing                     // someone else's MR the user reviews and has not approved
 	LaneApproved                      // the user's MR is approved, or the user approved
 )
 
 // Lanes lists every lane in board order.
-var Lanes = []Lane{LaneWorking, LaneNeedsReview, LaneWaitingForReviews, LaneWaitingOnAuthor, LaneApproved}
+var Lanes = []Lane{LaneWorking, LaneRework, LaneWaitingForReviews, LaneReviewing, LaneApproved}
 
 // String returns the snake_case name used in JSON output and logs.
 func (l Lane) String() string {
 	switch l {
 	case LaneWorking:
 		return "working"
-	case LaneNeedsReview:
-		return "needs_review"
+	case LaneRework:
+		return "rework"
 	case LaneWaitingForReviews:
 		return "waiting_for_reviews"
-	case LaneWaitingOnAuthor:
-		return "waiting_on_author"
+	case LaneReviewing:
+		return "reviewing"
 	case LaneApproved:
 		return "approved"
 	default:
@@ -101,54 +102,59 @@ func (mr MergeRequest) LaneFor(username string) (Lane, bool) {
 }
 
 func (mr MergeRequest) ownerLane() Lane {
-	switch mr.Phase {
-	case PhaseReadyToMerge:
+	switch {
+	case mr.Phase == PhaseDraft:
+		return LaneWorking
+	case mr.Phase == PhaseReadyToMerge:
 		return LaneApproved
-	case PhaseNeedsReview:
-		if len(mr.Reviewers) > 0 {
-			return LaneWaitingForReviews
-		}
+	case len(mr.Reviewers) == 0:
+		return LaneWorking
+	case mr.Phase == PhaseNeedsAuthorAction:
+		return LaneRework
+	default:
+		return LaneWaitingForReviews
 	}
-	return LaneWorking
 }
 
 func (mr MergeRequest) reviewerLane(username string) Lane {
-	r := mr.reviewerEntry(username)
-	if r == nil {
-		if p := mr.participant(username); p != nil && p.Approved {
-			return LaneApproved
-		}
-		return LaneWaitingOnAuthor
-	}
-	if r.State == ReviewerApproved {
+	if r := mr.reviewerEntry(username); r != nil && r.State == ReviewerApproved {
 		return LaneApproved
 	}
-	if mr.Phase == PhaseDraft {
-		return LaneWaitingOnAuthor
+	if p := mr.participant(username); p != nil && p.Approved {
+		return LaneApproved
+	}
+	return LaneReviewing
+}
+
+// AwaitsReviewFrom reports whether the next move on a non-draft MR is
+// username's review: they have not started and are a required reviewer
+// (RequiresReviewBy), or the author asked them to review again.
+func (mr MergeRequest) AwaitsReviewFrom(username string) bool {
+	r := mr.reviewerEntry(username)
+	if r == nil || mr.Phase == PhaseDraft || mr.owns(username) {
+		return false
 	}
 	switch r.State {
 	case ReviewerReReviewRequested:
-		return LaneNeedsReview
+		return true
 	case ReviewerNotStarted:
-		if mr.RequiresReviewBy(username) {
-			return LaneNeedsReview
-		}
+		return mr.RequiresReviewBy(username)
+	default:
+		return false
 	}
-	return LaneWaitingOnAuthor
 }
 
-// NeedsAttention reports whether the ball is in username's court: they owe a
-// review (LaneNeedsReview), or they own the MR and reviewers handed it back
-// (PhaseNeedsAuthorAction) or approved it (PhaseReadyToMerge).
+// NeedsAttention reports whether the ball is in username's court: their review
+// is awaited (AwaitsReviewFrom), or their own MR sits in Rework or Approved.
 func (mr MergeRequest) NeedsAttention(username string) bool {
 	lane, ok := mr.LaneFor(username)
 	if !ok {
 		return false
 	}
-	if lane == LaneNeedsReview {
-		return true
+	if mr.owns(username) {
+		return lane == LaneRework || lane == LaneApproved
 	}
-	return mr.owns(username) && (mr.Phase == PhaseNeedsAuthorAction || mr.Phase == PhaseReadyToMerge)
+	return mr.AwaitsReviewFrom(username)
 }
 
 func (mr MergeRequest) owns(username string) bool {

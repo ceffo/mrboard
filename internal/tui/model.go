@@ -2240,10 +2240,13 @@ func (m *Model) headerFilterState() headerFilterState {
 		Tickets:   len(m.filter.ExcludedTicketKeys),
 	}
 	// A nil Phases map means every phase is shown; a non-nil one always carries
-	// all four, so the hidden count is however many are set false.
-	for _, shown := range m.filter.Phases {
-		if !shown {
-			s.Columns++
+	// all four, so the hidden count is however many are set false. The lane
+	// layout ignores phases, so it hides none.
+	if m.boardLayout().viewer == "" {
+		for _, shown := range m.filter.Phases {
+			if !shown {
+				s.Columns++
+			}
 		}
 	}
 	if m.filter.ExcludeTicketless {

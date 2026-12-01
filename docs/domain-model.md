@@ -24,13 +24,11 @@ these conditions in order — the first match wins:
 | Condition | State |
 |---|---|
 | Reviewer has approved | `Approved` |
-| Reviewer has never commented nor requested changes | `NotStarted` |
-| Last "requested review from @X" note timestamp > reviewer's last comment and last request for changes | `ReReviewRequested` |
-| Reviewer requested changes, and no re-review was requested since | `RequestedChanges` |
+| Reviewer has never commented | `NotStarted` |
+| Last "requested review from @X" note timestamp > reviewer's last comment | `ReReviewRequested` |
 | otherwise (reviewer's last comment is the most recent activity) | `Commented` |
 
-A request for changes stands through later comments: only a re-review request or an approval lifts
-it. Comments in a **resolved** thread are ignored for state derivation (they no longer hold the MR in
+Comments in a **resolved** thread are ignored for state derivation (they no longer hold the MR in
 the author's court) but still make their author a participant (see `Participants` below).
 
 "Reviewer has never commented" takes priority over the re-review check: GitLab
@@ -39,7 +37,6 @@ first assigned and when the author genuinely re-requests review, so a request
 note alone — with no comment ever recorded — must not be read as a re-review.
 
 System note text to match (case-insensitive): `"requested review from @<username>"`
-Request-changes note to match: `"requested changes"` (authored by the reviewer)
 Draft toggle note to match: `"marked as ready"`
 
 ### WaitingSince derivation
@@ -48,13 +45,29 @@ Draft toggle note to match: `"marked as ready"`
 |---|---|
 | `NotStarted` | earliest "requested review from @X" note (proxy for when the reviewer was assigned); falls back to the MR's `CreatedAt` if no such note was recorded |
 | `Commented` | the reviewer's last comment timestamp |
-| `RequestedChanges` | the reviewer's last "requested changes" note |
+| `RequestedChanges` | kept from the derived state (see below) |
 | `ReReviewRequested` | the latest "requested review from @X" note; falls back to the MR's `CreatedAt` if none |
 | `Approved` | zero (see `ApprovedAt` instead) |
 
 Both the earliest and latest "requested review" note timestamps are tracked per reviewer, since a
 reviewer can be re-pinged more than once before ever commenting — in that case `WaitingSince`
 uses the *first* note (when their obligation started), not the most recent nudge.
+
+### Reported review state
+
+The GraphQL read also fetches each reviewer's own review state from GitLab
+(`mergeRequestInteraction.reviewState`), and `ApplyReportedStates` lays it over the derived state:
+
+| GitLab `reviewState` | State |
+|---|---|
+| `REVIEWED` (a review submitted with "Comment") | `Commented` |
+| `REQUESTED_CHANGES` | `RequestedChanges` |
+| `UNREVIEWED`, `REVIEW_STARTED` | `ReReviewRequested` if the derived state shows a past review, otherwise `NotStarted` |
+| `APPROVED`, `UNAPPROVED` | the derived state: the approved-by set is the authority on approvals |
+
+An `Approved` reviewer is never overridden. GitLab resets a reviewer to `UNREVIEWED` when the
+author re-requests their review, which is what moves them to `ReReviewRequested`. `WaitingSince`
+keeps the derived timestamp. The REST read has no reported state and keeps the derived one.
 
 Active reviewers = those in the MR's formal **Reviewers** field only.
 Commenters not in that field are ignored for phase computation, but are recorded in
@@ -216,14 +229,17 @@ rules work for any user.
 
   | Lane | As author or assignee | As reviewer or participant |
   |---|---|---|
-  | `Working` | `Draft`, `NeedsAuthorAction`, or no reviewers | — |
-  | `NeedsReview` | — | non-draft, and `ReReviewRequested`, or `NotStarted` as a required reviewer |
+  | `Working` | `Draft`, or no reviewers | — |
+  | `Rework` | `NeedsAuthorAction` (a reviewer `Commented` or `RequestedChanges`) | — |
   | `WaitingForReviews` | `NeedsReview` with at least one reviewer | — |
-  | `WaitingOnAuthor` | — | any other state but `Approved`, or a draft; a non-reviewer participant who has not approved |
+  | `Reviewing` | — | any state but `Approved`; a non-reviewer participant who has not approved |
   | `Approved` | `ReadyToMerge` | `Approved`, or a non-reviewer participant whose approval stands |
 
-- `NeedsAttention(user)` — the ball is in the user's court: the `NeedsReview` lane, or the owner's
-  MR in phase `NeedsAuthorAction` or `ReadyToMerge`. Drives the card highlight in every view.
+- `AwaitsReviewFrom(user)` — the next move is the user's review: a non-draft MR they do not own
+  where they are `ReReviewRequested`, or `NotStarted` as a required reviewer.
+- `NeedsAttention(user)` — the ball is in the user's court: `AwaitsReviewFrom`, or the owner's MR
+  in lane `Rework` or `Approved`. Drives the card highlight in every view; in the lane layout,
+  highlighted cards sort to the top of their lane.
 - `NeedsReviewBy(user)` — review **workload** for the load view: the MR is not merged, not a draft,
   and the user's own reviewer entry is an approver who has not yet `Approved`, or is in state
   `Commented`, `RequestedChanges` or `ReReviewRequested`. A user eligible under an approval rule but

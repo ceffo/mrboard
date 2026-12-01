@@ -67,12 +67,12 @@ func laneName(l domain.Lane) string {
 	switch l {
 	case domain.LaneWorking:
 		return laneLabelWorking
-	case domain.LaneNeedsReview:
-		return phaseLabelReview
+	case domain.LaneRework:
+		return laneLabelRework
 	case domain.LaneWaitingForReviews:
 		return laneLabelWaitingReviews
-	case domain.LaneWaitingOnAuthor:
-		return laneLabelWaitingAuthor
+	case domain.LaneReviewing:
+		return laneLabelReviewing
 	case domain.LaneApproved:
 		return phaseLabelReady
 	default:

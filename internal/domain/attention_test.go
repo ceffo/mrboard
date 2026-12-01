@@ -149,12 +149,12 @@ func TestLaneFor_Owner(t *testing.T) {
 		{
 			"reviewers commented", PhaseNeedsAuthorAction,
 			[]ReviewerInfo{reviewer(attnOther, ReviewerCommented)},
-			LaneWorking,
+			LaneRework,
 		},
 		{
 			"changes requested", PhaseNeedsAuthorAction,
 			[]ReviewerInfo{reviewer(attnOther, ReviewerRequestedChanges)},
-			LaneWorking,
+			LaneRework,
 		},
 		{"waiting on reviewers", PhaseNeedsReview, waiting, LaneWaitingForReviews},
 		{"approved", PhaseReadyToMerge, []ReviewerInfo{approver(attnOther, ReviewerApproved)}, LaneApproved},
@@ -180,14 +180,13 @@ func TestLaneFor_Reviewer(t *testing.T) {
 		me    ReviewerInfo
 		want  Lane
 	}{
-		{"required, not started", PhaseNeedsReview, approver(attnMe, ReviewerNotStarted), LaneNeedsReview},
-		{"re-review requested", PhaseNeedsReview, reviewer(attnMe, ReviewerReReviewRequested), LaneNeedsReview},
-		{"commented", PhaseNeedsAuthorAction, approver(attnMe, ReviewerCommented), LaneWaitingOnAuthor},
-		{"requested changes", PhaseNeedsAuthorAction, reviewer(attnMe, ReviewerRequestedChanges), LaneWaitingOnAuthor},
+		{"required, not started", PhaseNeedsReview, approver(attnMe, ReviewerNotStarted), LaneReviewing},
+		{"re-review requested", PhaseNeedsReview, reviewer(attnMe, ReviewerReReviewRequested), LaneReviewing},
+		{"left comments", PhaseNeedsAuthorAction, approver(attnMe, ReviewerCommented), LaneReviewing},
+		{"asked for changes", PhaseNeedsAuthorAction, reviewer(attnMe, ReviewerRequestedChanges), LaneReviewing},
 		{"approved, MR not yet approved", PhaseNeedsReview, reviewer(attnMe, ReviewerApproved), LaneApproved},
 		{"approved, MR approved", PhaseReadyToMerge, approver(attnMe, ReviewerApproved), LaneApproved},
-		{"draft, required", PhaseDraft, approver(attnMe, ReviewerNotStarted), LaneWaitingOnAuthor},
-		{"draft, re-review requested", PhaseDraft, reviewer(attnMe, ReviewerReReviewRequested), LaneWaitingOnAuthor},
+		{"draft, required", PhaseDraft, approver(attnMe, ReviewerNotStarted), LaneReviewing},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -202,7 +201,41 @@ func TestLaneFor_Reviewer(t *testing.T) {
 	}
 }
 
-func TestLaneFor_OptionalReviewerWithResolvedThreadsWaitsOnAuthor(t *testing.T) {
+func TestAwaitsReviewFrom(t *testing.T) {
+	tests := []struct {
+		name  string
+		phase MRPhase
+		me    ReviewerInfo
+		want  bool
+	}{
+		{"required, not started", PhaseNeedsReview, approver(attnMe, ReviewerNotStarted), true},
+		{"optional, not started", PhaseNeedsReview, reviewer(attnMe, ReviewerNotStarted), false},
+		{"re-review requested", PhaseNeedsReview, reviewer(attnMe, ReviewerReReviewRequested), true},
+		{"left comments", PhaseNeedsAuthorAction, approver(attnMe, ReviewerCommented), false},
+		{"asked for changes", PhaseNeedsAuthorAction, approver(attnMe, ReviewerRequestedChanges), false},
+		{"approved", PhaseNeedsReview, approver(attnMe, ReviewerApproved), false},
+		{"draft, re-review requested", PhaseDraft, reviewer(attnMe, ReviewerReReviewRequested), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mr := MergeRequest{
+				Author: attnOther, Phase: tt.phase,
+				Reviewers: []ReviewerInfo{tt.me, reviewer(attnApprover, ReviewerNotStarted)},
+			}
+			assert.Equal(t, tt.want, mr.AwaitsReviewFrom(attnMe))
+		})
+	}
+}
+
+func TestAwaitsReviewFrom_NeverOnOwnMR(t *testing.T) {
+	mr := MergeRequest{
+		Author: attnMe, Phase: PhaseNeedsReview,
+		Reviewers: []ReviewerInfo{reviewer(attnMe, ReviewerReReviewRequested)},
+	}
+	assert.False(t, mr.AwaitsReviewFrom(attnMe))
+}
+
+func TestLaneFor_OptionalReviewerWithResolvedThreadsIsReviewing(t *testing.T) {
 	mr := MergeRequest{
 		Author: attnOther, Phase: PhaseNeedsReview,
 		Reviewers:    []ReviewerInfo{reviewer(attnMe, ReviewerNotStarted), reviewer(attnOther, ReviewerNotStarted)},
@@ -210,7 +243,7 @@ func TestLaneFor_OptionalReviewerWithResolvedThreadsWaitsOnAuthor(t *testing.T) 
 	}
 	lane, ok := mr.LaneFor(attnMe)
 	assert.True(t, ok)
-	assert.Equal(t, LaneWaitingOnAuthor, lane)
+	assert.Equal(t, LaneReviewing, lane)
 }
 
 func TestLaneFor_ParticipantOutsideReviewerList(t *testing.T) {
@@ -222,7 +255,7 @@ func TestLaneFor_ParticipantOutsideReviewerList(t *testing.T) {
 
 	lane, ok := commented.LaneFor(attnMe)
 	assert.True(t, ok)
-	assert.Equal(t, LaneWaitingOnAuthor, lane)
+	assert.Equal(t, LaneReviewing, lane)
 
 	lane, ok = approved.LaneFor(attnMe)
 	assert.True(t, ok)
@@ -272,6 +305,10 @@ func TestNeedsAttention(t *testing.T) {
 			Author: attnOther, Phase: PhaseNeedsAuthorAction,
 			Reviewers: []ReviewerInfo{reviewer(attnMe, ReviewerRequestedChanges)},
 		}, false},
+		{"reviewer asked to re-review", MergeRequest{
+			Author: attnOther, Phase: PhaseNeedsReview,
+			Reviewers: []ReviewerInfo{reviewer(attnMe, ReviewerReReviewRequested), approver(attnApprover, ReviewerNotStarted)},
+		}, true},
 		{"reviewer on a draft", MergeRequest{
 			Author: attnOther, Phase: PhaseDraft,
 			Reviewers: []ReviewerInfo{reviewer(attnMe, ReviewerNotStarted)},

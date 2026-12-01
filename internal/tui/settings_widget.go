@@ -22,7 +22,8 @@ const (
 
 	laneLabelWorking        = "Working"
 	laneLabelWaitingReviews = "Waiting for Reviews"
-	laneLabelWaitingAuthor  = "Waiting on Author"
+	laneLabelRework         = "Rework"
+	laneLabelReviewing      = "Reviewing"
 
 	markerChecked   = "[x]"
 	markerUnchecked = "[ ]"

@@ -264,9 +264,9 @@ func TestToMRJSON_LaneAndParticipants(t *testing.T) {
 	unrelatedView := encodeMR(t, mr, "dave")
 
 	requireContractKeys(t, reviewerView)
-	assert.JSONEq(t, `"waiting_on_author"`, string(reviewerView["lane"]))
+	assert.JSONEq(t, `"reviewing"`, string(reviewerView["lane"]))
 	assert.JSONEq(t, `["reviewer","participant"]`, string(reviewerView["roles"]))
-	assert.JSONEq(t, `"working"`, string(authorView["lane"]))
+	assert.JSONEq(t, `"rework"`, string(authorView["lane"]))
 	assert.JSONEq(t, `null`, string(unrelatedView["lane"]))
 	assert.JSONEq(t, `[{"username":"bob","approved":false},{"username":"carol","approved":true}]`,
 		string(reviewerView["participants"]))

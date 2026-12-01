@@ -123,13 +123,34 @@ func TestBoardWidget_LaneLayout_PlacesByPointOfView(t *testing.T) {
 	b.SetLayout(laneLayout(me))
 	b.SetMRs([]domain.MergeRequest{mine, toReview, unrelated}, toReview.Key())
 
-	assert.Equal(t, []string{"Working", "Needs Review", "Waiting for Reviews", "Waiting on Author", "Approved"},
+	assert.Equal(t, []string{"Working", "Rework", "Waiting for Reviews", "Reviewing", "Approved"},
 		columnNames(b))
-	require.Len(t, b.columns[1].cards, 1)
-	assert.Equal(t, toReview.Key(), b.columns[1].cards[0].mr.Key())
+	require.Len(t, b.columns[3].cards, 1)
+	assert.Equal(t, toReview.Key(), b.columns[3].cards[0].mr.Key())
 	require.Len(t, b.columns[2].cards, 1)
 	assert.Equal(t, mine.Key(), b.columns[2].cards[0].mr.Key())
-	assert.Equal(t, 1, b.focusedCol, "focus follows the selected MR into its lane")
+	assert.Equal(t, 3, b.focusedCol, "focus follows the selected MR into its lane")
+}
+
+func TestBoardWidget_LaneLayout_AttentionCardsComeFirst(t *testing.T) {
+	const me = "me"
+	reviewed := domain.MergeRequest{
+		ProjectID: 1, IID: 1, Author: "a", Phase: domain.PhaseNeedsAuthorAction,
+		Reviewers: []domain.ReviewerInfo{{Username: me, State: domain.ReviewerCommented}},
+	}
+	awaiting := domain.MergeRequest{
+		ProjectID: 1, IID: 2, Author: "b", Phase: domain.PhaseNeedsReview,
+		Reviewers: []domain.ReviewerInfo{{Username: me, State: domain.ReviewerReReviewRequested}},
+	}
+	b := newTestBoard()
+	b.SetLayout(laneLayout(me))
+	b.SetAttention(map[domain.MRKey]bool{awaiting.Key(): true})
+
+	b.SetMRs([]domain.MergeRequest{reviewed, awaiting}, domain.MRKey{})
+
+	require.Len(t, b.columns[3].cards, 2)
+	assert.Equal(t, awaiting.Key(), b.columns[3].cards[0].mr.Key(), "the review I owe sorts above one I am done with")
+	assert.Equal(t, reviewed.Key(), b.columns[3].cards[1].mr.Key())
 }
 
 func TestBoardWidget_SetLayout_BackToPhasesClampsFocus(t *testing.T) {

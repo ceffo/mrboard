@@ -14,8 +14,8 @@ An MR concerns a user when they are its author or assignee, a **required reviewe
 _Avoid_: relevant, involves
 
 **Lane**:
-A column of a **point of view**, saying what the MR needs from or for that user: Working, Needs
-Review, Waiting for Reviews, Waiting on Author, Approved.
+A column of a **point of view**, saying what the MR needs from or for that user: Working, Rework,
+Waiting for Reviews, Reviewing, Approved.
 _Avoid_: phase (a phase belongs to the MR, a lane to the MR as one user sees it)
 
 ## Reviewing

@@ -70,10 +70,10 @@ Each reviewer shows as a pill with their state:
 | ✋ | requested changes |
 
 With `current_user` set, **`tab`** toggles *my view*: the board as you see it, with one lane per
-question. **Working** holds your drafts, your MRs without reviewers and those sent back for rework;
-**Needs Review** the reviews you owe; **Waiting for Reviews** your MRs waiting on reviewers;
-**Waiting on Author** the MRs you reviewed that are back with their author; **Approved** your
-approved MRs and the ones you approved. An MR appears when you authored it, are assigned to it, your
+question. **Working** holds your drafts and your MRs without reviewers; **Rework** your MRs a
+reviewer commented on or requested changes to; **Waiting for Reviews** your MRs waiting on
+reviewers; **Reviewing** other people's MRs you review and have not approved, the ones awaiting
+your review first; **Approved** your approved MRs and the ones you approved. An MR appears when you authored it, are assigned to it, your
 review is required (you are a required approver, or its only reviewer), or you commented, approved
 or requested changes on it. Independently of the view, an unfocused card whose turn is yours gets a
 warning-colored border: you owe a review, or you own the MR and a reviewer handed it back or it is

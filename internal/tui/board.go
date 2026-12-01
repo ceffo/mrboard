@@ -2,6 +2,8 @@
 package tui
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 	lip "charm.land/lipgloss/v2"
 
@@ -181,6 +183,13 @@ func (b *boardWidget) SetMRs(mrs []domain.MergeRequest, selected domain.MRKey) d
 			byColumn[idx] = append(byColumn[idx], mr)
 		}
 	}
+	if b.layout.viewer != "" {
+		for i := range byColumn {
+			slices.SortStableFunc(byColumn[i], func(x, y domain.MergeRequest) int {
+				return attentionRank(b.attention[y.Key()]) - attentionRank(b.attention[x.Key()])
+			})
+		}
+	}
 	for i := range b.columns {
 		b.columns[i].SetCards(byColumn[i])
 		for j := range b.columns[i].cards {
@@ -207,6 +216,15 @@ func (b *boardWidget) SetMRs(mrs []domain.MergeRequest, selected domain.MRKey) d
 		return mr.Key()
 	}
 	return domain.MRKey{}
+}
+
+// attentionRank orders a lane's cards: those needing the viewer come first,
+// each group keeping the board's sort.
+func attentionRank(attention bool) int {
+	if attention {
+		return 1
+	}
+	return 0
 }
 
 func (b *boardWidget) setInitialFocus() {
