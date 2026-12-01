@@ -100,6 +100,7 @@ func TestEveryReviewerStateIsShown(t *testing.T) {
 	for _, st := range []domain.ReviewerState{
 		domain.ReviewerNotStarted, domain.ReviewerCommented,
 		domain.ReviewerReReviewRequested, domain.ReviewerApproved,
+		domain.ReviewerRequestedChanges,
 	} {
 		assert.True(t, seen[st], "no reviewer in state %s", st)
 	}
@@ -217,6 +218,7 @@ func TestReviewerStateVocabularyIsExhaustive(t *testing.T) {
 	for _, st := range []domain.ReviewerState{
 		domain.ReviewerNotStarted, domain.ReviewerCommented,
 		domain.ReviewerReReviewRequested, domain.ReviewerApproved,
+		domain.ReviewerRequestedChanges,
 	} {
 		assert.Contains(t, reviewerStates, st.String(),
 			"fixture vocabulary is missing reviewer state %s", st)

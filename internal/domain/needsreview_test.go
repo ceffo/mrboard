@@ -26,6 +26,8 @@ func TestNeedsReviewBy(t *testing.T) {
 			ReviewerInfo{Username: attnMe, State: ReviewerNotStarted}), attnMe, false},
 		{"plain reviewer commented", reviewedBy(PhaseNeedsAuthorAction,
 			ReviewerInfo{Username: attnMe, State: ReviewerCommented}), attnMe, true},
+		{"plain reviewer requested changes", reviewedBy(PhaseNeedsAuthorAction,
+			ReviewerInfo{Username: attnMe, State: ReviewerRequestedChanges}), attnMe, true},
 		{"plain reviewer re-review requested", reviewedBy(PhaseNeedsReview,
 			ReviewerInfo{Username: attnMe, State: ReviewerReReviewRequested}), attnMe, true},
 		{"plain reviewer approved", reviewedBy(PhaseNeedsReview,

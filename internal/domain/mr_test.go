@@ -175,3 +175,19 @@ func TestFormatDuration_YearsOnly(t *testing.T) {
 	got := FormatDuration(d)
 	assert.Equal(t, "2y", got)
 }
+
+func TestClassifyPhase_RequestedChangesBlocksReadyToMerge(t *testing.T) {
+	phase := ClassifyPhase(false, true, []ReviewerInfo{
+		{IsApprover: true, State: ReviewerApproved},
+		{State: ReviewerRequestedChanges},
+	})
+	assert.Equal(t, PhaseNeedsAuthorAction, phase)
+}
+
+func TestDeriveWaitingSince_NeedsAuthorAction_IncludesRequestedChanges(t *testing.T) {
+	reviewers := []ReviewerInfo{
+		{State: ReviewerCommented, WaitingSince: evT1},
+		{State: ReviewerRequestedChanges, WaitingSince: evT2},
+	}
+	assert.Equal(t, evT2, DeriveWaitingSince(PhaseNeedsAuthorAction, reviewers, evT0))
+}

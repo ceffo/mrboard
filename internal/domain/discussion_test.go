@@ -230,3 +230,95 @@ func TestCountRoundTrips(t *testing.T) {
 		})
 	}
 }
+
+func TestDeriveReviewerInfos_RequestChanges(t *testing.T) {
+	cases := []struct {
+		name       string
+		approvedBy map[string]bool
+		events     []DiscussionEvent
+		wantState  ReviewerState
+		wantSince  time.Time
+	}{
+		{
+			name:      "requested changes",
+			events:    []DiscussionEvent{{AuthorUsername: testUsername, Kind: KindRequestChanges, Timestamp: evT1}},
+			wantState: ReviewerRequestedChanges,
+			wantSince: evT1,
+		},
+		{
+			name: "a comment after the request does not lift it",
+			events: []DiscussionEvent{
+				{AuthorUsername: testUsername, Kind: KindRequestChanges, Timestamp: evT1},
+				{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT2},
+			},
+			wantState: ReviewerRequestedChanges,
+			wantSince: evT1,
+		},
+		{
+			name: "a re-review request lifts it",
+			events: []DiscussionEvent{
+				{AuthorUsername: testUsername, Kind: KindRequestChanges, Timestamp: evT1},
+				{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT2},
+			},
+			wantState: ReviewerReReviewRequested,
+			wantSince: evT2,
+		},
+		{
+			name: "a comment after the lifted request is a plain comment",
+			events: []DiscussionEvent{
+				{AuthorUsername: testUsername, Kind: KindRequestChanges, Timestamp: evT1},
+				{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT2},
+				{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT3},
+			},
+			wantState: ReviewerCommented,
+			wantSince: evT3,
+		},
+		{
+			name:       "approval wins",
+			approvedBy: map[string]bool{testUsername: true},
+			events:     []DiscussionEvent{{AuthorUsername: testUsername, Kind: KindRequestChanges, Timestamp: evT1}},
+			wantState:  ReviewerApproved,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := DeriveReviewerInfos(singleReviewer(), tc.events, tc.approvedBy, evT0)
+			require.Len(t, got, 1)
+			assert.Equal(t, tc.wantState, got[0].State)
+			assert.Equal(t, tc.wantSince, got[0].WaitingSince)
+		})
+	}
+}
+
+func TestDeriveReviewerInfos_ResolvedCommentIsNotAStandingComment(t *testing.T) {
+	events := []DiscussionEvent{{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT1, Resolved: true}}
+
+	got := DeriveReviewerInfos(singleReviewer(), events, nil, evT0)
+
+	require.Len(t, got, 1)
+	assert.Equal(t, ReviewerNotStarted, got[0].State)
+}
+
+func TestDeriveParticipants(t *testing.T) {
+	events := []DiscussionEvent{
+		{AuthorUsername: testOther, Kind: KindComment, Timestamp: evT1, Resolved: true},
+		{AuthorUsername: "carol", Kind: KindRequestChanges, Timestamp: evT1},
+		{AuthorUsername: "dave", Kind: KindReReviewRequest, Timestamp: evT1},
+		{AuthorUsername: "erin", Kind: KindApproval, Timestamp: evT1},
+		{AuthorUsername: testOther, Kind: KindComment, Timestamp: evT2},
+	}
+	approvedBy := map[string]bool{testUsername: true}
+
+	got := DeriveParticipants(events, approvedBy)
+
+	assert.Equal(t, []Participant{
+		{Username: testUsername, Approved: true},
+		{Username: testOther},
+		{Username: "carol"},
+		{Username: "erin"},
+	}, got, "re-review targets are not participants; a revoked approval leaves erin unapproved")
+}
+
+func TestDeriveParticipants_None(t *testing.T) {
+	assert.Nil(t, DeriveParticipants(nil, nil))
+}

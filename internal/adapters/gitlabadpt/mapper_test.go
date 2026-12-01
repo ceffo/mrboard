@@ -697,3 +697,70 @@ func TestMapMRFromGraphQL_OptionalApproverDoesNotHoldBackReadyToMerge(t *testing
 	assert.Equal(t, domain.PhaseReadyToMerge, MapMRFromGraphQL(mr).Phase,
 		"bob and carol are optional: alice's approval is the only one required")
 }
+
+func authoredSystemNote(username, body string, at time.Time) *gl.Note {
+	n := systemNote(body, at)
+	n.Author.Username = username
+	return n
+}
+
+func TestMapMR_RequestedChangesNote(t *testing.T) {
+	m := mr(basicUser(testUserAlice, testUserAliceName))
+	discussions := []*gl.Discussion{
+		discussion(authoredSystemNote(testUserAlice, requestedChangesBody, t1)),
+		discussion(userNote(testUserAlice, t2)),
+	}
+
+	result := MapMR(m, discussions, approvals(), nil)
+
+	require.Len(t, result.Reviewers, 1)
+	assert.Equal(t, domain.ReviewerRequestedChanges, result.Reviewers[0].State)
+	assert.Equal(t, domain.PhaseNeedsAuthorAction, result.Phase)
+}
+
+func TestMapMR_ParticipantsIncludeResolvedThreadsAndNonReviewers(t *testing.T) {
+	m := mr(basicUser(testUserAlice, testUserAliceName))
+	discussions := []*gl.Discussion{
+		resolvedDiscussion(userNote(testUserAlice, t1)),
+		discussion(userNote(testUserCarol, t2)),
+		discussion(systemNote("requested review from @alice", t3)),
+	}
+
+	result := MapMR(m, discussions, approvals(testUserBob), nil)
+
+	assert.Equal(t, []domain.Participant{
+		{Username: testUserAlice},
+		{Username: testUserBob, Approved: true},
+		{Username: testUserCarol},
+	}, result.Participants)
+	require.Len(t, result.Reviewers, 1)
+	assert.Equal(t, domain.ReviewerNotStarted, result.Reviewers[0].State,
+		"a resolved comment does not hold the review in the author's court")
+}
+
+func TestNormalizeDiscussionEventsGQL_RequestedChangesAndResolved(t *testing.T) {
+	var open, resolved pkggitlab.GQLDiscussion
+	open.Notes.Nodes = []pkggitlab.GQLNote{{
+		Author: pkggitlab.GQLUser{Username: testUserAlice}, Body: requestedChangesBody,
+		System: true, CreatedAt: t1.Format(time.RFC3339),
+	}}
+	resolved.Notes.Nodes = []pkggitlab.GQLNote{{
+		Author: pkggitlab.GQLUser{Username: testUserBob}, Body: "nit",
+		Resolvable: true, Resolved: true, CreatedAt: t2.Format(time.RFC3339),
+	}}
+
+	events := normalizeDiscussionEventsGQL([]pkggitlab.GQLDiscussion{open, resolved})
+
+	assert.Equal(t, []domain.DiscussionEvent{
+		{AuthorUsername: testUserAlice, Timestamp: t1, Kind: domain.KindRequestChanges},
+		{AuthorUsername: testUserBob, Timestamp: t2, Kind: domain.KindComment, Resolved: true},
+	}, events)
+}
+
+func TestMergeMRFromGraphQL_KeepsCachedParticipants(t *testing.T) {
+	cached := domain.MergeRequest{Participants: []domain.Participant{{Username: testUserCarol}}}
+
+	merged := MergeMRFromGraphQL(pkggitlab.GQLMergeRequest{}, cached)
+
+	assert.Equal(t, cached.Participants, merged.Participants)
+}

@@ -290,11 +290,14 @@ type mrJSON struct {
 	TimeInPhase       string         `json:"time_in_phase"`
 	TimeOpen          string         `json:"time_open"`
 	// MergedAt is null for an open MR; RFC 3339 for a merged one (--merged-since).
-	MergedAt   *string `json:"merged_at"`
-	RoundTrips int     `json:"round_trips"`
-	// Roles, NeedsAttention and NeedsMyReview are relative to the configured
-	// current_user; with none set Roles is [] and both booleans false.
+	MergedAt     *string           `json:"merged_at"`
+	RoundTrips   int               `json:"round_trips"`
+	Participants []participantJSON `json:"participants"`
+	// Roles, Lane, NeedsAttention and NeedsMyReview are relative to the
+	// configured current_user; with none set Roles is [], Lane null and both
+	// booleans false.
 	Roles          []domain.Role `json:"roles"`
+	Lane           *string       `json:"lane"`
 	NeedsAttention bool          `json:"needs_attention"`
 	NeedsMyReview  bool          `json:"needs_my_review"`
 	// ReviewSize is null when the MR's diff stats are unknown, and SizeBucket is
@@ -302,6 +305,12 @@ type mrJSON struct {
 	ReviewSize *int           `json:"review_size"`
 	SizeBucket string         `json:"size_bucket"`
 	SizeFiles  *sizeFilesJSON `json:"size_files,omitempty"`
+}
+
+// participantJSON is one user who took part in an MR's review.
+type participantJSON struct {
+	Username string `json:"username"`
+	Approved bool   `json:"approved"`
 }
 
 // sizeFilesJSON lists the files behind an MR's review size.
@@ -338,6 +347,15 @@ func toMRJSON(mr domain.MergeRequest, currentUser string, sizing sizeOptions) mr
 		})
 	}
 	roles := append([]domain.Role{}, mr.RolesOf(currentUser)...)
+	participants := make([]participantJSON, 0, len(mr.Participants))
+	for _, p := range mr.Participants {
+		participants = append(participants, participantJSON(p))
+	}
+	var lane *string
+	if l, ok := mr.LaneFor(currentUser); ok {
+		s := l.String()
+		lane = &s
+	}
 	now := time.Now()
 	m := mr.MeasureReviewSize(sizing.exclusions.Of(mr))
 	var reviewSize *int
@@ -368,7 +386,9 @@ func toMRJSON(mr domain.MergeRequest, currentUser string, sizing sizeOptions) mr
 		TimeOpen:          domain.FormatDuration(now.Sub(mr.CreatedAt)),
 		MergedAt:          mergedAtJSON(mr),
 		RoundTrips:        mr.RoundTripCount,
+		Participants:      participants,
 		Roles:             roles,
+		Lane:              lane,
 		NeedsAttention:    mr.NeedsAttention(currentUser),
 		NeedsMyReview:     mr.NeedsReviewBy(currentUser),
 		ReviewSize:        reviewSize,

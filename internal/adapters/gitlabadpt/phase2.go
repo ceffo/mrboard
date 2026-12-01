@@ -68,13 +68,18 @@ func reviewerSetUnchanged(mr pkggitlab.GQLMergeRequest, cached domain.MergeReque
 }
 
 // approvedBySetUnchanged reports whether the phase-1 GraphQL MR's live
-// approvedBy set still matches which reviewers the cached MR recorded as
-// approved.
+// approvedBy set still matches who the cached MR recorded as approved: every
+// reviewer in state Approved and every participant whose approval stands.
 func approvedBySetUnchanged(mr pkggitlab.GQLMergeRequest, cached domain.MergeRequest) bool {
-	cachedApproved := make(map[string]bool, len(cached.Reviewers))
+	cachedApproved := make(map[string]bool, len(cached.Reviewers)+len(cached.Participants))
 	for _, r := range cached.Reviewers {
 		if r.State == domain.ReviewerApproved {
 			cachedApproved[r.Username] = true
+		}
+	}
+	for _, p := range cached.Participants {
+		if p.Approved {
+			cachedApproved[p.Username] = true
 		}
 	}
 	if len(cachedApproved) != len(mr.ApprovedBy.Nodes) {

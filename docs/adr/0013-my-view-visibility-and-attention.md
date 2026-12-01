@@ -1,6 +1,6 @@
 # ADR-0013: "My View" Shows Everything That Concerns the User; Attention Is a Separate Highlight
 
-**Status**: Accepted — supersedes the reviewer-gating rule of the earlier My View predicate
+**Status**: Superseded by [ADR-0017](0017-point-of-view-mode.md). Previously accepted, superseding the reviewer-gating rule of the earlier My View predicate.
 
 ## Context
 

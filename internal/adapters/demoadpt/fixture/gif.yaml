@@ -306,7 +306,7 @@ merge_requests:
     open_threads: 1
     approvers: [ada, margaret]
     reviewers:
-      - {username: margaret, approver: true, state: commented, waiting_ago: 5d1h}
+      - {username: margaret, approver: true, state: requested_changes, waiting_ago: 5d1h}
     description: |-
       The fmt check and the local hook disagreed on nested block spacing. Pins
       both to the same version.

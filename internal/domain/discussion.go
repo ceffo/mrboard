@@ -1,17 +1,23 @@
 package domain
 
-import "time"
+import (
+	"sort"
+	"time"
+)
 
 // DiscussionEventKind classifies the action recorded in a DiscussionEvent.
 type DiscussionEventKind int
 
 const (
-	// KindComment is a non-system note left by a reviewer.
+	// KindComment is a non-system note; AuthorUsername is who wrote it.
 	KindComment DiscussionEventKind = iota
 	// KindReReviewRequest is a re-review system note; AuthorUsername is the targeted reviewer.
 	KindReReviewRequest
 	// KindApproval is the approval system note; AuthorUsername is the approving reviewer.
 	KindApproval
+	// KindRequestChanges is the system note of a review that requests changes;
+	// AuthorUsername is the reviewer.
+	KindRequestChanges
 )
 
 // DiscussionEvent is a normalized, source-agnostic representation of a single
@@ -23,6 +29,37 @@ type DiscussionEvent struct {
 	AuthorUsername string
 	Timestamp      time.Time
 	Kind           DiscussionEventKind
+	// Resolved is true for a note in a resolved thread. It still counts as
+	// participation, but no longer holds the MR in the author's court.
+	Resolved bool
+}
+
+// DeriveParticipants returns the users who commented, approved or requested
+// changes, in any thread, plus everyone in approvedBy, sorted by username.
+// Approved reports whether the user is in approvedBy: an approval note whose
+// approval was since revoked leaves a participant who has not approved.
+func DeriveParticipants(events []DiscussionEvent, approvedBy map[string]bool) []Participant {
+	seen := make(map[string]bool)
+	for _, e := range events {
+		if e.Kind == KindReReviewRequest || e.AuthorUsername == "" {
+			continue
+		}
+		seen[e.AuthorUsername] = true
+	}
+	for u, ok := range approvedBy {
+		if ok && u != "" {
+			seen[u] = true
+		}
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	out := make([]Participant, 0, len(seen))
+	for u := range seen {
+		out = append(out, Participant{Username: u, Approved: approvedBy[u]})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Username < out[j].Username })
+	return out
 }
 
 // DeriveReviewerInfos derives the full ReviewerInfo slice from a normalized event
@@ -40,6 +77,7 @@ func DeriveReviewerInfos(
 		firstReviewRequest time.Time // earliest "requested review" note — proxy for when the reviewer was assigned
 		lastReviewRequest  time.Time // latest "requested review" note — when a re-review was last asked for
 		lastApproval       time.Time
+		lastRequestChanges time.Time
 	}
 	stamps := make(map[string]*timestamps, len(reviewers))
 	for _, r := range reviewers {
@@ -47,7 +85,7 @@ func DeriveReviewerInfos(
 	}
 	for _, e := range events {
 		s, ok := stamps[e.AuthorUsername]
-		if !ok {
+		if !ok || e.Resolved {
 			continue
 		}
 		switch e.Kind {
@@ -66,12 +104,16 @@ func DeriveReviewerInfos(
 			if e.Timestamp.After(s.lastApproval) {
 				s.lastApproval = e.Timestamp
 			}
+		case KindRequestChanges:
+			if e.Timestamp.After(s.lastRequestChanges) {
+				s.lastRequestChanges = e.Timestamp
+			}
 		}
 	}
 	result := make([]ReviewerInfo, 0, len(reviewers))
 	for _, r := range reviewers {
 		s := stamps[r.Username]
-		state := deriveReviewerState(approvedBy[r.Username], s.lastComment, s.lastReviewRequest)
+		state := deriveReviewerState(approvedBy[r.Username], s.lastComment, s.lastReviewRequest, s.lastRequestChanges)
 		var waitingSince, approvedAt time.Time
 		switch state {
 		case ReviewerNotStarted:
@@ -86,6 +128,8 @@ func DeriveReviewerInfos(
 			}
 		case ReviewerCommented:
 			waitingSince = s.lastComment
+		case ReviewerRequestedChanges:
+			waitingSince = s.lastRequestChanges
 		}
 		if state == ReviewerApproved {
 			approvedAt = s.lastApproval
@@ -106,7 +150,7 @@ func DeriveReviewerInfos(
 func CountRoundTrips(events []DiscussionEvent) int {
 	count := 0
 	for _, e := range events {
-		if e.Kind == KindReReviewRequest {
+		if e.Kind == KindReReviewRequest && !e.Resolved {
 			count++
 		}
 	}
@@ -121,15 +165,25 @@ func CountRoundTrips(events []DiscussionEvent) int {
 // A re-review request only counts once the reviewer has actually commented —
 // otherwise a freshly assigned reviewer would be misclassified as waiting to
 // re-review something they never looked at.
-func deriveReviewerState(approved bool, lastComment, lastReReview time.Time) ReviewerState {
+//
+// A request for changes stands until the author re-requests review after it or
+// the reviewer approves; a comment after it does not lift it.
+func deriveReviewerState(approved bool, lastComment, lastReReview, lastRequestChanges time.Time) ReviewerState {
 	if approved {
 		return ReviewerApproved
 	}
-	if lastComment.IsZero() {
+	lastActivity := lastComment
+	if lastRequestChanges.After(lastActivity) {
+		lastActivity = lastRequestChanges
+	}
+	if lastActivity.IsZero() {
 		return ReviewerNotStarted
 	}
-	if !lastReReview.IsZero() && lastReReview.After(lastComment) {
+	if !lastReReview.IsZero() && lastReReview.After(lastActivity) {
 		return ReviewerReReviewRequested
+	}
+	if !lastRequestChanges.IsZero() && !lastReReview.After(lastRequestChanges) {
+		return ReviewerRequestedChanges
 	}
 	return ReviewerCommented
 }
