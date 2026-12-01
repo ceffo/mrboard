@@ -162,7 +162,6 @@ A change to the JSON shape (a key added, removed or retyped) also updates the fi
 
 - Use conventional commits format: `<type>(<scope>): <description>`
 - End the subject with the GitHub issue id, e.g. `feat(load): add the load command (#12)`
-  (see "Commits" in [docs/agent-workflow.md](docs/agent-workflow.md))
 - The description should be a concise summary of the change, ideally no more than 50 characters
 
 ### Using a mock in tests
@@ -298,19 +297,15 @@ Tokens are scarce and costly. You should do your best not to squander them.
 IMPORTANT: Do your best not to bother the user with constant need for authorizing commands.
 DO NOT go for ad-hoc python commands whenever you feel so. If you need more tooling, propose to build them once in scripts and/or skills to be able to reuse them.
 
-## Agent Workflow
+## Working rules
 
-Project-specific configuration for the agents in `.claude/agents/` (validation, worktrees, generated
-code, tracker usage, review triggers and checklist, model selection, commit format) lives in
-[docs/agent-workflow.md](docs/agent-workflow.md). Read it before working as one of those agents.
-Its "Hard rules for implementers" bind every agent, including: never open a visible window on the
-user's desktop; UI checks run headless.
+- Never open a visible window on the user's desktop. UI checks run headless (agent-tui).
+- GitLab reviewer and approver writes are deltas applied to live state, never a replacement of the
+  whole list.
+- Persisted files (`state.yaml`, the snapshot) stay readable: a new field is optional, an existing
+  file still loads.
 
 ## Tracker
 
-Issues are managed with `.claude/scripts/tracker.sh` (backend in `.claude/fleet.env`). Only the
-supervisor and the scoper write to it; states and rules are in the "Tracker" section of
-[docs/agent-workflow.md](docs/agent-workflow.md).
-
-Issues live in GitHub Issues. `.beads/` is the retired beads tracker, kept for history only: never
-run `br` or `bv`, and never file new work there.
+Issues live in GitHub Issues; use `gh issue` to read and file them. `.beads/` is the retired beads
+tracker, kept for history only: never run `br` or `bv`, and never file new work there.
