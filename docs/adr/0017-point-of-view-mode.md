@@ -122,9 +122,10 @@ the load view (ADR-0015), where a reviewer who commented or requested changes st
 
 - The ME toggle switches the board's layout, not its filter. The header names whose view it is
   ("@user").
-- An MR without required approvers never reaches `ReadyToMerge` (phase rule 2 in
-  `docs/domain-model.md`), so the author's copy stays in Waiting for Reviews even when every reviewer
-  approved. The reviewers who approved see it in Approved.
+- An MR without required approvers reaches `ReadyToMerge` once one reviewer approves and no
+  reviewer's comments wait on the author (phase rule 5 in `docs/domain-model.md`, amending
+  ADR-0016). GitLab would let it merge with no approval at all; the team's rule is to wait for one.
+  Before this, the author's copy stayed in Waiting for Reviews even after every reviewer approved.
 - A reviewer who submitted a *Comment* review stays `Commented` until the author re-requests their
   review, even after the threads are resolved: the MR stays in its author's Rework lane until then.
 - The GraphQL reviewer selection grows by `mergeRequestInteraction { reviewState }`. The REST read

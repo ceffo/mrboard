@@ -267,7 +267,8 @@ func (mr MergeRequest) DisplayAssignee() string {
 // Evaluated in priority order per docs/domain-model.md.
 // mergeable is kept for caller compatibility but no longer drives phase assignment.
 // The "Approved" column (PhaseReadyToMerge) is entered when all IsApprover reviewers
-// have approved. If there are no designated approvers, the MR stays in NeedsReview.
+// have approved. With no designated approvers, the team still waits for one
+// approval: one approving reviewer, and none whose comments wait on the author.
 func ClassifyPhase(draft bool, _ bool, reviewers []ReviewerInfo) MRPhase {
 	if draft {
 		return PhaseDraft
@@ -289,10 +290,15 @@ func ClassifyPhase(draft bool, _ bool, reviewers []ReviewerInfo) MRPhase {
 	if approverCount > 0 && approvedCount == approverCount {
 		return PhaseReadyToMerge
 	}
+	anyApproved := false
 	for _, r := range reviewers {
 		if r.State == ReviewerCommented {
 			return PhaseNeedsAuthorAction
 		}
+		anyApproved = anyApproved || r.State == ReviewerApproved
+	}
+	if approverCount == 0 && anyApproved {
+		return PhaseReadyToMerge
 	}
 	return PhaseNeedsReview
 }

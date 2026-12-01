@@ -227,8 +227,9 @@ unreachable rather than slow — most often a VPN that is not connected. Confirm
 `nc -z -w 5 gitlab.example.com 443` before raising `gitlab.timeout`.
 
 **Nothing in the Approved column.** That column means *every designated approver has
-approved*. An MR with no designated approvers stays in Needs Review no matter how many plain
-reviewers approve it. Use the reviewer editor (`a`, then `space`) to mark approvers.
+approved*, or, for an MR with no designated approvers, that one reviewer approved and no
+reviewer's comments wait on the author. Use the reviewer editor (`a`, then `space`) to mark
+approvers.
 
 **Ticket icons not appearing.** Check `jira.instance_url`, `jira.email`, and `jira.api_token`
 (or `$JIRA_TOKEN`), then read the log — tracker errors are logged at `warn`.

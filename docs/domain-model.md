@@ -95,8 +95,10 @@ const (
 3. `PhaseReadyToMerge` (labeled "Approved" in the TUI) — if there is at least one designated
    **Approver** among the reviewers and every one of them has approved
 4. `PhaseNeedsAuthorAction` — if ANY active reviewer is `Commented`
-5. `PhaseNeedsReview` — otherwise (all reviewers are NotStarted or ReReviewRequested, no
-   reviewers, or there are no designated Approvers at all)
+5. `PhaseReadyToMerge` — if there are no designated Approvers and at least one reviewer has
+   approved. GitLab would let such an MR merge with no approval; the team waits for one.
+6. `PhaseNeedsReview` — otherwise (no reviewer approved yet, no reviewers, or some designated
+   Approvers have not approved)
 
 Rule 4 takes precedence over rule 5 in mixed states (some commented, some re-requested).
 `detailed_merge_status` does not gate this classification — it only tints an Approved card green

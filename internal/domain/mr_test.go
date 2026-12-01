@@ -28,11 +28,28 @@ func TestClassifyPhase_NotReadyToMerge_OnlyPartialApprovals(t *testing.T) {
 	assert.Equal(t, PhaseNeedsReview, phase, "expected PhaseNeedsReview when not all approvers approved")
 }
 
-func TestClassifyPhase_NotReadyToMerge_NoApprovers(t *testing.T) {
+func TestClassifyPhase_NoApprovers_OneApprovalIsReady(t *testing.T) {
 	phase := ClassifyPhase(false, false, []ReviewerInfo{
-		{IsApprover: false, State: ReviewerApproved},
+		{State: ReviewerApproved},
+		{State: ReviewerNotStarted},
 	})
-	assert.Equal(t, PhaseNeedsReview, phase, "expected PhaseNeedsReview when no designated approvers")
+	assert.Equal(t, PhaseReadyToMerge, phase, "without required approvers, one approval is enough")
+}
+
+func TestClassifyPhase_NoApprovers_NoApprovalYet(t *testing.T) {
+	phase := ClassifyPhase(false, false, []ReviewerInfo{
+		{State: ReviewerNotStarted},
+		{State: ReviewerReReviewRequested},
+	})
+	assert.Equal(t, PhaseNeedsReview, phase, "the house rule waits for at least one approval")
+}
+
+func TestClassifyPhase_NoApprovers_StandingCommentHoldsTheApproval(t *testing.T) {
+	phase := ClassifyPhase(false, false, []ReviewerInfo{
+		{State: ReviewerApproved},
+		{State: ReviewerCommented},
+	})
+	assert.Equal(t, PhaseNeedsAuthorAction, phase, "a reviewer's feedback is still waiting on the author")
 }
 
 func TestClassifyPhase_NotReadyToMerge_EmptyReviewers(t *testing.T) {

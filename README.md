@@ -52,11 +52,11 @@ Cards are grouped by whose turn it is, not by GitLab's merge status:
 | **Draft** | it is marked draft — this wins over everything else |
 | **Needs Review** | reviewers still owe feedback |
 | **Needs Author Action** | at least one reviewer has commented; the ball is with the author |
-| **Approved** | every *designated approver* has approved |
+| **Approved** | every *designated approver* has approved, or, with none designated, one reviewer has |
 
-The Approved column is about approvers specifically. An MR with no designated approvers stays
-in Needs Review however many plain reviewers approve it — mark approvers in the reviewer editor
-(`a`, then `space`). GitLab's `detailed_merge_status` doesn't decide the column; it only tints
+With designated approvers, the Approved column waits for every one of them; mark approvers in the
+reviewer editor (`a`, then `space`). Without any, one approval is enough, as long as no reviewer's
+comments are still waiting on the author. GitLab's `detailed_merge_status` doesn't decide the column; it only tints
 an approved card green when it is genuinely mergeable and red when something still blocks it.
 
 Each reviewer shows as a pill with their state:
