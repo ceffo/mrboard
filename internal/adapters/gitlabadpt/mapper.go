@@ -34,18 +34,12 @@ const detailedMergeStatusMergeable = "mergeable"
 // approvedBody is the GitLab system note body emitted when a reviewer approves.
 const approvedBody = "approved this merge request"
 
-// requestedChangesBody is the GitLab system note body emitted when a reviewer
-// submits a review that requests changes.
-const requestedChangesBody = "requested changes"
-
 // systemNoteEvent classifies a system note, or reports false for one that
 // carries no review action.
 func systemNoteEvent(body, author string, t time.Time) (domain.DiscussionEvent, bool) {
 	switch body {
 	case approvedBody:
 		return domain.DiscussionEvent{AuthorUsername: author, Timestamp: t, Kind: domain.KindApproval}, true
-	case requestedChangesBody:
-		return domain.DiscussionEvent{AuthorUsername: author, Timestamp: t, Kind: domain.KindRequestChanges}, true
 	}
 	if username := extractReReviewUsername(body); username != "" {
 		return domain.DiscussionEvent{AuthorUsername: username, Timestamp: t, Kind: domain.KindReReviewRequest}, true
@@ -394,6 +388,27 @@ func projectPathFromRef(refs *gl.IssueReferences) string {
 	return ""
 }
 
+// reportedStates maps each reviewer's GitLab review state onto the domain
+// states it can express. APPROVED and UNAPPROVED are left out: the approval set
+// is the authority on approvals.
+func reportedStates(reviewers []pkggitlab.GQLReviewer) map[string]domain.ReviewerState {
+	out := make(map[string]domain.ReviewerState, len(reviewers))
+	for _, r := range reviewers {
+		if r.MergeRequestInteraction == nil {
+			continue
+		}
+		switch r.MergeRequestInteraction.ReviewState {
+		case "UNREVIEWED", "REVIEW_STARTED":
+			out[r.Username] = domain.ReviewerNotStarted
+		case "REVIEWED":
+			out[r.Username] = domain.ReviewerCommented
+		case "REQUESTED_CHANGES":
+			out[r.Username] = domain.ReviewerRequestedChanges
+		}
+	}
+	return out
+}
+
 // MapMRFromGraphQL converts a GitLab GraphQL MR response into a domain.MergeRequest.
 // If the MR's discussions overflowed (hasNextPage=true) the caller should have already
 // logged a warning; this function uses whatever data was returned.
@@ -410,7 +425,8 @@ func MapMRFromGraphQL(mr pkggitlab.GQLMergeRequest) domain.MergeRequest {
 	updatedAt, _ := time.Parse(time.RFC3339, mr.UpdatedAt) //nolint:errcheck
 
 	events := normalizeDiscussionEventsGQL(mr.Discussions.Nodes)
-	reviewers := domain.DeriveReviewerInfos(refs, events, approvedBy, createdAt)
+	reviewers := domain.ApplyReportedStates(
+		domain.DeriveReviewerInfos(refs, events, approvedBy, createdAt), reportedStates(mr.Reviewers.Nodes))
 	openThreads := countOpenThreads(gqlThreadStates(mr.Discussions.Nodes))
 
 	domainMR := domain.MergeRequest{
@@ -475,7 +491,8 @@ func MergeMRFromGraphQL(mr pkggitlab.GQLMergeRequest, cached domain.MergeRequest
 	createdAt, _ := time.Parse(time.RFC3339, mr.CreatedAt) //nolint:errcheck
 	updatedAt, _ := time.Parse(time.RFC3339, mr.UpdatedAt) //nolint:errcheck
 
-	reviewers := append([]domain.ReviewerInfo(nil), cached.Reviewers...)
+	reviewers := domain.ApplyReportedStates(
+		append([]domain.ReviewerInfo(nil), cached.Reviewers...), reportedStates(mr.Reviewers.Nodes))
 
 	domainMR := domain.MergeRequest{
 		ID:             parseGIDNumericSafe(mr.ID),

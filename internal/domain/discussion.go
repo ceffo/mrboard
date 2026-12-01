@@ -15,9 +15,6 @@ const (
 	KindReReviewRequest
 	// KindApproval is the approval system note; AuthorUsername is the approving reviewer.
 	KindApproval
-	// KindRequestChanges is the system note of a review that requests changes;
-	// AuthorUsername is the reviewer.
-	KindRequestChanges
 )
 
 // DiscussionEvent is a normalized, source-agnostic representation of a single
@@ -34,8 +31,8 @@ type DiscussionEvent struct {
 	Resolved bool
 }
 
-// DeriveParticipants returns the users who commented, approved or requested
-// changes, in any thread, plus everyone in approvedBy, sorted by username.
+// DeriveParticipants returns the users who commented or approved, in any thread,
+// plus everyone in approvedBy, sorted by username.
 // Approved reports whether the user is in approvedBy: an approval note whose
 // approval was since revoked leaves a participant who has not approved.
 func DeriveParticipants(events []DiscussionEvent, approvedBy map[string]bool) []Participant {
@@ -77,7 +74,6 @@ func DeriveReviewerInfos(
 		firstReviewRequest time.Time // earliest "requested review" note — proxy for when the reviewer was assigned
 		lastReviewRequest  time.Time // latest "requested review" note — when a re-review was last asked for
 		lastApproval       time.Time
-		lastRequestChanges time.Time
 	}
 	stamps := make(map[string]*timestamps, len(reviewers))
 	for _, r := range reviewers {
@@ -104,16 +100,12 @@ func DeriveReviewerInfos(
 			if e.Timestamp.After(s.lastApproval) {
 				s.lastApproval = e.Timestamp
 			}
-		case KindRequestChanges:
-			if e.Timestamp.After(s.lastRequestChanges) {
-				s.lastRequestChanges = e.Timestamp
-			}
 		}
 	}
 	result := make([]ReviewerInfo, 0, len(reviewers))
 	for _, r := range reviewers {
 		s := stamps[r.Username]
-		state := deriveReviewerState(approvedBy[r.Username], s.lastComment, s.lastReviewRequest, s.lastRequestChanges)
+		state := deriveReviewerState(approvedBy[r.Username], s.lastComment, s.lastReviewRequest)
 		var waitingSince, approvedAt time.Time
 		switch state {
 		case ReviewerNotStarted:
@@ -128,8 +120,6 @@ func DeriveReviewerInfos(
 			}
 		case ReviewerCommented:
 			waitingSince = s.lastComment
-		case ReviewerRequestedChanges:
-			waitingSince = s.lastRequestChanges
 		}
 		if state == ReviewerApproved {
 			approvedAt = s.lastApproval
@@ -165,25 +155,51 @@ func CountRoundTrips(events []DiscussionEvent) int {
 // A re-review request only counts once the reviewer has actually commented —
 // otherwise a freshly assigned reviewer would be misclassified as waiting to
 // re-review something they never looked at.
-//
-// A request for changes stands until the author re-requests review after it or
-// the reviewer approves; a comment after it does not lift it.
-func deriveReviewerState(approved bool, lastComment, lastReReview, lastRequestChanges time.Time) ReviewerState {
+func deriveReviewerState(approved bool, lastComment, lastReReview time.Time) ReviewerState {
 	if approved {
 		return ReviewerApproved
 	}
-	lastActivity := lastComment
-	if lastRequestChanges.After(lastActivity) {
-		lastActivity = lastRequestChanges
-	}
-	if lastActivity.IsZero() {
+	if lastComment.IsZero() {
 		return ReviewerNotStarted
 	}
-	if !lastReReview.IsZero() && lastReReview.After(lastActivity) {
+	if !lastReReview.IsZero() && lastReReview.After(lastComment) {
 		return ReviewerReReviewRequested
 	}
-	if !lastRequestChanges.IsZero() && !lastReReview.After(lastRequestChanges) {
-		return ReviewerRequestedChanges
-	}
 	return ReviewerCommented
+}
+
+// ApplyReportedStates overlays the review state the forge reports for each
+// reviewer onto states derived from discussions. reported holds only the
+// states the forge can express: NotStarted (awaiting review), Commented
+// (reviewed) and RequestedChanges; a reviewer missing from it keeps the
+// derived state. The approval set stays authoritative: an Approved reviewer is
+// never overridden. A reviewer the forge reports as awaiting review after they
+// had reviewed was asked to review again, so they become ReReviewRequested.
+// WaitingSince and ApprovedAt are kept from the derivation.
+func ApplyReportedStates(reviewers []ReviewerInfo, reported map[string]ReviewerState) []ReviewerInfo {
+	if len(reported) == 0 {
+		return reviewers
+	}
+	out := make([]ReviewerInfo, len(reviewers))
+	for i, r := range reviewers {
+		if rs, ok := reported[r.Username]; ok && r.State != ReviewerApproved {
+			r.State = reconcileReviewerState(r.State, rs)
+		}
+		out[i] = r
+	}
+	return out
+}
+
+func reconcileReviewerState(derived, reported ReviewerState) ReviewerState {
+	switch reported {
+	case ReviewerNotStarted:
+		if derived == ReviewerNotStarted {
+			return ReviewerNotStarted
+		}
+		return ReviewerReReviewRequested
+	case ReviewerCommented, ReviewerRequestedChanges:
+		return reported
+	default:
+		return derived
+	}
 }

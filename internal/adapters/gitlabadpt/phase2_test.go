@@ -69,7 +69,7 @@ func gqlMRWithApprovedBy(projectID, iid string, updatedAt time.Time, approvedBy 
 
 func withLiveReviewers(mr pkggitlab.GQLMergeRequest, usernames ...string) pkggitlab.GQLMergeRequest {
 	for _, u := range usernames {
-		mr.Reviewers.Nodes = append(mr.Reviewers.Nodes, pkggitlab.GQLUser{Username: u})
+		mr.Reviewers.Nodes = append(mr.Reviewers.Nodes, pkggitlab.GQLReviewer{GQLUser: pkggitlab.GQLUser{Username: u}})
 	}
 	return mr
 }

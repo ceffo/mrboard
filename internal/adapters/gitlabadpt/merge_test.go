@@ -35,7 +35,7 @@ func TestMergeMRFromGraphQL_UnchangedMRReusesDiscussionDerivedFields(t *testing.
 	}
 	mr := pkggitlab.GQLMergeRequest{}
 	mr.DetailedMergeStatus = detailedMergeStatusMergeable
-	mr.Reviewers.Nodes = []pkggitlab.GQLUser{{Username: testUserAlice, Name: testUserAliceName}}
+	mr.Reviewers.Nodes = []pkggitlab.GQLReviewer{gqlReviewer(testUserAlice, testUserAliceName)}
 
 	result := MergeMRFromGraphQL(mr, cached)
 

@@ -33,7 +33,7 @@ const gqlMergedMRFields = `
         targetBranch
         author { username name }
         assignees { nodes { username name } }
-        reviewers { nodes { username name } }
+        reviewers { nodes { username name mergeRequestInteraction { reviewState } } }
         project { id fullPath archived }
         approvedBy { nodes { username } }
         approvalState {

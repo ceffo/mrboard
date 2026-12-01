@@ -231,63 +231,39 @@ func TestCountRoundTrips(t *testing.T) {
 	}
 }
 
-func TestDeriveReviewerInfos_RequestChanges(t *testing.T) {
+func TestApplyReportedStates(t *testing.T) {
 	cases := []struct {
-		name       string
-		approvedBy map[string]bool
-		events     []DiscussionEvent
-		wantState  ReviewerState
-		wantSince  time.Time
+		name     string
+		derived  ReviewerState
+		reported ReviewerState
+		want     ReviewerState
 	}{
-		{
-			name:      "requested changes",
-			events:    []DiscussionEvent{{AuthorUsername: testUsername, Kind: KindRequestChanges, Timestamp: evT1}},
-			wantState: ReviewerRequestedChanges,
-			wantSince: evT1,
-		},
-		{
-			name: "a comment after the request does not lift it",
-			events: []DiscussionEvent{
-				{AuthorUsername: testUsername, Kind: KindRequestChanges, Timestamp: evT1},
-				{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT2},
-			},
-			wantState: ReviewerRequestedChanges,
-			wantSince: evT1,
-		},
-		{
-			name: "a re-review request lifts it",
-			events: []DiscussionEvent{
-				{AuthorUsername: testUsername, Kind: KindRequestChanges, Timestamp: evT1},
-				{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT2},
-			},
-			wantState: ReviewerReReviewRequested,
-			wantSince: evT2,
-		},
-		{
-			name: "a comment after the lifted request is a plain comment",
-			events: []DiscussionEvent{
-				{AuthorUsername: testUsername, Kind: KindRequestChanges, Timestamp: evT1},
-				{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT2},
-				{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT3},
-			},
-			wantState: ReviewerCommented,
-			wantSince: evT3,
-		},
-		{
-			name:       "approval wins",
-			approvedBy: map[string]bool{testUsername: true},
-			events:     []DiscussionEvent{{AuthorUsername: testUsername, Kind: KindRequestChanges, Timestamp: evT1}},
-			wantState:  ReviewerApproved,
-		},
+		{"reviewed without a comment note", ReviewerNotStarted, ReviewerCommented, ReviewerCommented},
+		{"requested changes", ReviewerCommented, ReviewerRequestedChanges, ReviewerRequestedChanges},
+		{"awaiting review after a review", ReviewerCommented, ReviewerNotStarted, ReviewerReReviewRequested},
+		{"awaiting a first review", ReviewerNotStarted, ReviewerNotStarted, ReviewerNotStarted},
+		{"re-requested stays re-requested", ReviewerReReviewRequested, ReviewerNotStarted, ReviewerReReviewRequested},
+		{"approval set wins", ReviewerApproved, ReviewerCommented, ReviewerApproved},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := DeriveReviewerInfos(singleReviewer(), tc.events, tc.approvedBy, evT0)
+			in := []ReviewerInfo{{Username: testUsername, State: tc.derived, WaitingSince: evT1}}
+
+			got := ApplyReportedStates(in, map[string]ReviewerState{testUsername: tc.reported})
+
 			require.Len(t, got, 1)
-			assert.Equal(t, tc.wantState, got[0].State)
-			assert.Equal(t, tc.wantSince, got[0].WaitingSince)
+			assert.Equal(t, tc.want, got[0].State)
+			assert.Equal(t, evT1, got[0].WaitingSince, "the derivation keeps the timestamps")
 		})
 	}
+}
+
+func TestApplyReportedStates_UnreportedReviewerKeepsDerivedState(t *testing.T) {
+	in := []ReviewerInfo{{Username: testUsername, State: ReviewerCommented}}
+
+	got := ApplyReportedStates(in, map[string]ReviewerState{testOther: ReviewerRequestedChanges})
+
+	assert.Equal(t, in, got)
 }
 
 func TestDeriveReviewerInfos_ResolvedCommentIsNotAStandingComment(t *testing.T) {
@@ -302,7 +278,7 @@ func TestDeriveReviewerInfos_ResolvedCommentIsNotAStandingComment(t *testing.T) 
 func TestDeriveParticipants(t *testing.T) {
 	events := []DiscussionEvent{
 		{AuthorUsername: testOther, Kind: KindComment, Timestamp: evT1, Resolved: true},
-		{AuthorUsername: "carol", Kind: KindRequestChanges, Timestamp: evT1},
+		{AuthorUsername: "carol", Kind: KindComment, Timestamp: evT1},
 		{AuthorUsername: "dave", Kind: KindReReviewRequest, Timestamp: evT1},
 		{AuthorUsername: "erin", Kind: KindApproval, Timestamp: evT1},
 		{AuthorUsername: testOther, Kind: KindComment, Timestamp: evT2},
