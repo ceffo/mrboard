@@ -113,7 +113,12 @@ An approver who has already approved gets `false`.
 does ([ADR-0017](adr/0017-point-of-view-mode.md)). Each view keeps its own: `--view all` applies the
 saved `filter.phases` and keys the MR's `phase`; `--view mine` applies `filter.lanes` and keys the
 MR's `lane`. The other view's setting is ignored, never applied. A merged MR has neither and is
-never hidden by it.
+never hidden by it. Without a `current_user`, `--view mine` falls back to the all view and applies
+`filter.phases`.
+
+Both maps are keyed by position, not name, as `state.yaml` stores them: phases 0 to 3 (`draft`,
+`needs_review`, `needs_author_action`, `ready_to_merge`) and lanes 0 to 4 (`working`, `rework`,
+`waiting_for_reviews`, `reviewing`, `approved`), each mapped to `true` (shown) or `false` (hidden).
 
 ## Filtering with `--needs-my-review`
 

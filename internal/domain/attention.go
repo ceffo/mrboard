@@ -40,7 +40,9 @@ func (mr MergeRequest) RolesOf(username string) []Role {
 type Lane int
 
 // Lane values, in board order. The first three and the last follow the user's
-// own MRs; Reviewing holds everyone else's MRs the user reviews.
+// own MRs; Reviewing holds everyone else's MRs the user reviews. The values are
+// the keys of state.yaml's filter.lanes, so a lane keeps its number: add new
+// lanes at the end and never renumber.
 const (
 	LaneWorking           Lane = iota // the user's own MR: draft, or no reviewers yet
 	LaneRework                        // the user's own MR: a reviewer commented or requested changes
