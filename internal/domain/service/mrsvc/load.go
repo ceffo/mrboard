@@ -43,8 +43,8 @@ type LoadOptions struct {
 	// are aggregated into the "others" group.
 	Team []string
 	// Filter carries the board's header filters. Every one applies except the
-	// sprint filter and the board sort, with two differences: phases narrow open
-	// MRs only, and an excluded reviewer loses their person group instead of
+	// sprint filter and the board sort, with two differences: phases and lanes
+	// narrow open MRs only, and an excluded reviewer loses their person group instead of
 	// hiding the MRs they review.
 	Filter FilterOptions
 	// Exclusions and Thresholds measure and label each MR's review size. Pass the
@@ -225,16 +225,8 @@ func filterForLoad(mrs []domain.MergeRequest, opts LoadOptions) []domain.MergeRe
 	mrs = filterByMyView(mrs, f)
 	mrs = filterByAssignees(mrs, f)
 	mrs = filterByTicket(mrs, f)
-	if len(f.Phases) == 0 {
-		return mrs
-	}
-	out := make([]domain.MergeRequest, 0, len(mrs))
-	for _, mr := range mrs {
-		if mr.Merged() || f.Phases[mr.Phase] {
-			out = append(out, mr)
-		}
-	}
-	return out
+	mrs = filterByPhases(mrs, f)
+	return filterByLanes(mrs, f)
 }
 
 func newLoadLine(mr domain.MergeRequest, opts LoadOptions, team map[string]bool) LoadLine {

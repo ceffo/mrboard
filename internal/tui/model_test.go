@@ -383,6 +383,25 @@ func TestModel_HeaderFilterState_CountsHiddenValuesPerDimension(t *testing.T) {
 	}, m.headerFilterState())
 }
 
+func TestModel_HeaderFilterState_CountsTheActiveViewsHiddenColumns(t *testing.T) {
+	filter := domain.FilterCriteria{
+		Phases: map[domain.MRPhase]bool{
+			domain.PhaseDraft: false, domain.PhaseNeedsReview: true,
+			domain.PhaseNeedsAuthorAction: true, domain.PhaseReadyToMerge: true,
+		},
+		Lanes: map[domain.Lane]bool{
+			domain.LaneWorking: false, domain.LaneRework: false, domain.LaneWaitingForReviews: true,
+			domain.LaneReviewing: true, domain.LaneApproved: true,
+		},
+	}
+
+	team := &Model{viewMode: domain.ViewAll, currentUser: "me", filter: filter}
+	pov := &Model{viewMode: domain.ViewMine, currentUser: "me", filter: filter}
+
+	assert.Equal(t, 1, team.headerFilterState().Columns, "the team view counts hidden phases")
+	assert.Equal(t, 2, pov.headerFilterState().Columns, "the point of view counts hidden lanes")
+}
+
 func TestModel_HeaderFilterState_ZeroFilterIsInactive(t *testing.T) {
 	m := &Model{viewMode: domain.ViewAll}
 

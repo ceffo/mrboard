@@ -120,8 +120,8 @@ Merged MRs come from the same sources as the board's open MRs, listed with Graph
 `mergedAfter` (available since GitLab 13.3; the REST equivalent needs 19.3).
 
 **Header filters.** Every board filter except sprint applies to the view as it does to the board:
-the "me" scope, issue and assignee exclusions narrow the MR set; phase columns narrow open MRs only
-(a merged MR has no phase); an excluded reviewer loses their person row. ADR-0012's denominator
+the "me" scope, issue and assignee exclusions narrow the MR set; column visibility narrows open MRs only
+(a merged MR has no phase or lane; phases in the team view, lanes in the point of view, ADR-0017); an excluded reviewer loses their person row. ADR-0012's denominator
 invariant holds: the header count states the population the filters ran against.
 
 **Approvers.** An MR's load goes to its assigned reviewers flagged `IsApprover`, open or merged —

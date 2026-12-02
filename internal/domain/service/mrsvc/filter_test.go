@@ -457,3 +457,32 @@ func TestFilterAndSort_PointOfViewIgnoresPhases(t *testing.T) {
 
 	assert.Len(t, got, 2, "the point of view shows lanes, so the phase columns hide nothing")
 }
+
+func TestFilterAndSort_PointOfViewLanesNarrowOpenMRsOnly(t *testing.T) {
+	working := domain.MergeRequest{IID: 1, Author: "me", Phase: domain.PhaseDraft}
+	approved := domain.MergeRequest{IID: 2, Author: "me", Phase: domain.PhaseReadyToMerge}
+	merged := domain.MergeRequest{IID: 3, Author: "me", Phase: domain.PhaseDraft, MergedAt: time.Now()}
+
+	got := mrsvc.FilterAndSort([]domain.MergeRequest{working, approved, merged}, mrsvc.FilterOptions{
+		MyView:      true,
+		CurrentUser: "me",
+		Lanes:       map[domain.Lane]bool{domain.LaneApproved: true},
+		SortField:   sortRepoID,
+	})
+
+	require.Len(t, got, 2)
+	assert.Equal(t, 2, got[0].IID)
+	assert.Equal(t, 3, got[1].IID, "a merged MR has no lane, so the lane filter keeps it")
+}
+
+func TestFilterAndSort_TeamViewIgnoresLanes(t *testing.T) {
+	draft := domain.MergeRequest{IID: 1, Author: "me", Phase: domain.PhaseDraft}
+	ready := domain.MergeRequest{IID: 2, Author: "me", Phase: domain.PhaseReadyToMerge}
+
+	got := mrsvc.FilterAndSort([]domain.MergeRequest{draft, ready}, mrsvc.FilterOptions{
+		Lanes:     map[domain.Lane]bool{domain.LaneApproved: true},
+		SortField: sortRepoID,
+	})
+
+	assert.Len(t, got, 2, "the team view shows phases, so the lane columns hide nothing")
+}

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -76,26 +77,60 @@ const (
 	filterNumSections
 )
 
-// filterStatusWidget manages the Status (phase) section checkboxes, rendered
-// as a single horizontal strip — Left/Right moves between them, matching how
-// the strip actually reads on screen.
+// filterStatusWidget manages the Status section checkboxes, rendered as a
+// single horizontal strip — Left/Right moves between them, matching how the
+// strip actually reads on screen. The strip lists the columns of the layout the
+// board is about to show: phases in the team view, lanes in the point of view.
+// Both states are held, so flipping the view checkbox back and forth loses
+// neither.
 type filterStatusWidget struct {
 	phases [4]bool
+	lanes  [5]bool
+	byLane bool // the point of view's lanes are listed instead of the phases
 	cursor int
 }
 
+// shown is the checked state of the listed columns. It aliases the widget's
+// own arrays, so writing through it changes the widget.
+func (s *filterStatusWidget) shown() []bool {
+	if s.byLane {
+		return s.lanes[:]
+	}
+	return s.phases[:]
+}
+
+// labels names the listed columns, in board order.
+func (s filterStatusWidget) labels() []string {
+	if !s.byLane {
+		return phaseLabels[:]
+	}
+	labels := make([]string, len(domain.Lanes))
+	for i, lane := range domain.Lanes {
+		labels[i] = laneName(lane)
+	}
+	return labels
+}
+
+// setByLane switches the listed layout and keeps the cursor on a listed column.
+func (s *filterStatusWidget) setByLane(byLane bool) {
+	s.byLane = byLane
+	s.cursor = min(s.cursor, len(s.shown())-1)
+}
+
 func (s *filterStatusWidget) toggle() {
-	if s.cursor < len(s.phases) {
-		s.phases[s.cursor] = !s.phases[s.cursor]
+	if shown := s.shown(); s.cursor < len(shown) {
+		shown[s.cursor] = !shown[s.cursor]
 	}
 }
 
 func (s filterStatusWidget) render(focused bool, styles Styles) string {
-	parts := make([]string, len(phaseLabels))
-	for i, lbl := range phaseLabels {
+	labels := s.labels()
+	shown := s.shown()
+	parts := make([]string, len(labels))
+	for i, lbl := range labels {
 		marker := markerUnchecked
 		markerStyle := styles.PopupItemMarkerOff
-		if s.phases[i] {
+		if shown[i] {
 			marker = markerChecked
 			markerStyle = styles.PopupItemMarkerOn
 		}
@@ -132,6 +167,10 @@ type filterViewWidget struct {
 	sprintAvail bool
 	cursor      int
 }
+
+// pointOfView reports whether the board is about to show the lane layout: My MRs
+// only is checked and available.
+func (v filterViewWidget) pointOfView() bool { return v.myMRsOnly && v.myMRsAvail }
 
 // items returns the currently available checkboxes, in display order.
 func (v filterViewWidget) items() []filterViewItem {
@@ -552,6 +591,13 @@ func newSettingsWidget(
 			phaseState[i] = filter.Phases[domain.MRPhase(i)]
 		}
 	}
+	laneState := [5]bool{true, true, true, true, true}
+	if len(filter.Lanes) > 0 {
+		laneState = [5]bool{}
+		for i := range laneState {
+			laneState[i] = filter.Lanes[domain.Lane(i)]
+		}
+	}
 	assigneeExcluded := excludedSet(filter.ExcludedAssignees)
 	reviewerExcluded := excludedSet(filter.ExcludedReviewers)
 	ticketExcluded := excludedSet(filter.ExcludedTicketKeys)
@@ -595,8 +641,10 @@ func newSettingsWidget(
 		keys:               keys,
 		tab:                initialTab,
 		includeReviewerMRs: includeReviewerMRs,
-		filterStatus:       filterStatusWidget{phases: phaseState},
-		filterView:         viewState,
+		filterStatus: filterStatusWidget{
+			phases: phaseState, lanes: laneState, byLane: viewState.pointOfView(),
+		},
+		filterView: viewState,
 		filterAssignee: filterSelectWidget{
 			items: authorItems, excluded: assigneeExcluded, maxVisible: filterSelectMaxVisible,
 		},
@@ -972,7 +1020,7 @@ func (w *settingsWidget) moveHorizontalFilters(delta int) {
 	switch w.filterFocused {
 	case filterFocusStatus:
 		next := w.filterStatus.cursor + delta
-		if next >= 0 && next < len(w.filterStatus.phases) {
+		if next >= 0 && next < len(w.filterStatus.shown()) {
 			w.filterStatus.cursor = next
 		}
 		return
@@ -1066,6 +1114,7 @@ func (w *settingsWidget) activate() {
 			w.filterStatus.toggle()
 		case filterFocusView:
 			w.filterView.toggle()
+			w.filterStatus.setByLane(w.filterView.pointOfView())
 		default:
 			w.filterList(w.filterFocused).toggle()
 		}
@@ -1097,19 +1146,24 @@ func (w settingsWidget) emitApplied() tea.Cmd {
 	}
 }
 
-func (w settingsWidget) buildApplied() SettingsAppliedMsg {
-	allTrue := w.filterStatus.phases[0] && w.filterStatus.phases[1] &&
-		w.filterStatus.phases[2] && w.filterStatus.phases[3]
-	var phaseMap map[domain.MRPhase]bool
-	if !allTrue {
-		phaseMap = make(map[domain.MRPhase]bool, len(w.filterStatus.phases))
-		for i, shown := range w.filterStatus.phases {
-			phaseMap[domain.MRPhase(i)] = shown
-		}
+// visibilityMap is the persisted form of a column-visibility strip: nil while
+// every column is shown, otherwise a map carrying every column of the layout.
+func visibilityMap[K ~int](shown []bool) map[K]bool {
+	if !slices.Contains(shown, false) {
+		return nil
 	}
+	out := make(map[K]bool, len(shown))
+	for i, s := range shown {
+		out[K(i)] = s
+	}
+	return out
+}
+
+func (w settingsWidget) buildApplied() SettingsAppliedMsg {
 	return SettingsAppliedMsg{
 		Filter: domain.FilterCriteria{
-			Phases:             phaseMap,
+			Phases:             visibilityMap[domain.MRPhase](w.filterStatus.phases[:]),
+			Lanes:              visibilityMap[domain.Lane](w.filterStatus.lanes[:]),
 			ExcludedAssignees:  w.filterAssignee.excludedSlice(),
 			ExcludedReviewers:  w.filterReviewer.excludedSlice(),
 			ExcludedTicketKeys: w.filterTicket.excludedSlice(),

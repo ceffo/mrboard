@@ -15,10 +15,15 @@ type FilterOptions struct {
 	SortDesc    bool
 	// Phases restricts visible open MRs to those whose Phase is true in the map.
 	// A merged MR has no phase and is never narrowed by it.
-	// nil or empty map means all phases are shown. Phases are board columns, so
-	// the point of view (MyView with a CurrentUser), whose columns are lanes,
-	// ignores them.
+	// nil or empty map means all phases are shown. Phases are the team view's
+	// columns, so the point of view (MyView with a CurrentUser), whose columns
+	// are lanes, ignores them and uses Lanes instead.
 	Phases map[domain.MRPhase]bool
+	// Lanes restricts the point of view's open MRs to those whose lane, from
+	// CurrentUser's side, is true in the map. A merged MR has no lane and is never
+	// narrowed by it. nil or empty map means all lanes are shown. The team view
+	// ignores it.
+	Lanes map[domain.Lane]bool
 	// ExcludedAssignees hides MRs whose assignee is in the set.
 	// nil or empty slice means every assignee is shown.
 	ExcludedAssignees []string
@@ -48,6 +53,7 @@ type FilterOptions struct {
 func FilterAndSort(mrs []domain.MergeRequest, opts FilterOptions) []domain.MergeRequest {
 	mrs = filterByMyView(mrs, opts)
 	mrs = filterByPhases(mrs, opts)
+	mrs = filterByLanes(mrs, opts)
 	mrs = filterByAssignees(mrs, opts)
 	mrs = filterByReviewers(mrs, opts)
 	mrs = filterByTicket(mrs, opts)
@@ -77,6 +83,23 @@ func filterByPhases(mrs []domain.MergeRequest, opts FilterOptions) []domain.Merg
 	filtered := make([]domain.MergeRequest, 0, len(mrs))
 	for _, mr := range mrs {
 		if mr.Merged() || opts.Phases[mr.Phase] {
+			filtered = append(filtered, mr)
+		}
+	}
+	return filtered
+}
+
+func filterByLanes(mrs []domain.MergeRequest, opts FilterOptions) []domain.MergeRequest {
+	if len(opts.Lanes) == 0 || !pointOfView(opts) {
+		return mrs
+	}
+	filtered := make([]domain.MergeRequest, 0, len(mrs))
+	for _, mr := range mrs {
+		if mr.Merged() {
+			filtered = append(filtered, mr)
+			continue
+		}
+		if lane, ok := mr.LaneFor(opts.CurrentUser); ok && opts.Lanes[lane] {
 			filtered = append(filtered, mr)
 		}
 	}
