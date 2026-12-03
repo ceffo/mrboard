@@ -67,8 +67,9 @@ without a second fetch. A reviewer already on the MR whose user ID cannot be res
 write instead of being silently left out of the replacement set. This replaces `origApprovers`,
 which the caller used to pass in from its snapshot.
 
-Applying to related MRs is **opt-in**: siblings start unchecked in the batch preview, and their
-diffs show only additions (`reviewerWriteDiff(..., union=true)`), since a union removes nothing.
+Applying to related MRs is **opt-in**: siblings start unchecked in the batch preview. `space` ticks one row and `ctrl+a`
+ticks every sibling (or unticks them all when all are ticked already), so opting in stays one key
+press however many MRs share the ticket. Their diffs show only additions (`reviewerWriteDiff(..., union=true)`), since a union removes nothing.
 The "conflict" warning and `domain.ApproversConflict`/`ApproversDiff` are gone with the replace
 semantics they described.
 

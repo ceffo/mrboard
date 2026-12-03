@@ -318,20 +318,22 @@ var ReviewerSearchCtx = NewContext("reviewer-search", "Reviewer search", &Defaul
 
 // BatchPreviewKeyMap holds keybindings for the batch preview screen.
 type BatchPreviewKeyMap struct {
-	Up      Action
-	Down    Action
-	Toggle  Action
-	Confirm Action
-	Back    Action
+	Up        Action
+	Down      Action
+	Toggle    Action
+	ToggleAll Action
+	Confirm   Action
+	Back      Action
 }
 
 // DefaultBatchPreviewKeyMap is the default keybinding set for the batch preview screen.
 var DefaultBatchPreviewKeyMap = BatchPreviewKeyMap{
-	Up:      Act("↑/k", "up", PriorityCore, CategoryNavigate, "up", "k"),
-	Down:    Act("↓/j", "down", PriorityCore, CategoryNavigate, "down", "j"),
-	Toggle:  Act("space", "include", PriorityCore, CategoryAct),
-	Confirm: Act("↵", "apply", PriorityCore, CategoryGeneral, "enter"),
-	Back:    Act("esc", "back", PriorityCore, CategoryGeneral),
+	Up:        Act("↑/k", "up", PriorityCore, CategoryNavigate, "up", "k"),
+	Down:      Act("↓/j", "down", PriorityCore, CategoryNavigate, "down", "j"),
+	Toggle:    Act("space", "include", PriorityCore, CategoryAct),
+	ToggleAll: Act("^a", "all/none", PriorityCore, CategoryAct, "ctrl+a"),
+	Confirm:   Act("↵", "apply", PriorityCore, CategoryGeneral, "enter"),
+	Back:      Act("esc", "back", PriorityCore, CategoryGeneral),
 }
 
 // BatchPreviewCtx is the batch preview context.
