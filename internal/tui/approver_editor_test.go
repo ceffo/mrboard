@@ -282,6 +282,40 @@ func TestBatchPreviewWidget_CollectTargets_SiblingsJoinOnlyWhenTicked(t *testing
 	assert.Len(t, w2.collectTargets(), 2, "the ticked sibling joins the focused MR as a write target")
 }
 
+func TestBatchPreviewWidget_ToggleAll_TicksEverySiblingThenNone(t *testing.T) {
+	focused := focusedMR()
+	siblings := []domain.MergeRequest{
+		siblingMR(20, editorTestApprover), // already has the staged approver: no change
+		siblingMR(30, editorTestOther),
+		siblingMR(40, editorTestOther),
+	}
+	staged := []stagedReviewer{{Username: editorTestApprover, IsApprover: true}}
+	w := newBatchPreviewWidget(staged, staged, siblings, focused, nil, Styles{}, DefaultBatchPreviewKeyMap)
+	ctrlA := tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl}
+	sel := func(w *batchPreviewWidget) []bool {
+		out := make([]bool, len(w.rows))
+		for i, r := range w.rows {
+			out[i] = r.included
+		}
+		return out
+	}
+
+	// Mixed: one sibling ticked by hand.
+	w.rows[2].included = true
+	updated, _ := w.Update(ctrlA)
+	w = updated.(*batchPreviewWidget)
+	assert.Equal(t, []bool{true, true, true, true}, sel(w), "a mixed selection ticks every sibling, no-change rows too")
+	assert.Len(t, w.collectTargets(), 2, "a ticked no-change sibling still writes nothing")
+
+	updated, _ = w.Update(ctrlA)
+	w = updated.(*batchPreviewWidget)
+	assert.Equal(t, []bool{true, false, false, false}, sel(w), "all ticked flips to none; the focused row stays")
+
+	updated, _ = w.Update(ctrlA)
+	w = updated.(*batchPreviewWidget)
+	assert.Equal(t, []bool{true, true, true, true}, sel(w), "none ticked flips back to all")
+}
+
 func TestBatchPreviewWidget_Confirm_CarriesBaselineAndFocusedMR(t *testing.T) {
 	focused := focusedMR()
 	baseline := []stagedReviewer{{Username: editorTestApprover, IsApprover: true}}

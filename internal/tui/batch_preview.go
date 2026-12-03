@@ -36,7 +36,7 @@ const (
 	batchPreviewLabelWidth = 44
 	batchPreviewRowIndent  = "  "
 	batchPreviewDetailPad  = "      "
-	batchPreviewHint       = "  ↑/↓ nav  space:include  ↵:apply  esc:back"
+	batchPreviewHint       = "  ↑/↓ nav  space:include  ^a:all/none  ↵:apply  esc:back"
 	batchPreviewLegend     = "  ─ no change"
 )
 
@@ -240,6 +240,9 @@ func (w *batchPreviewWidget) Update(msg tea.Msg) (tea.Model, tea.Cmd) { //nolint
 			w.rows[w.cursor].included = !w.rows[w.cursor].included
 		}
 
+	case w.keys.ToggleAll.Match(kMsg):
+		w.toggleAllSiblings()
+
 	case w.keys.Confirm.Match(kMsg):
 		targets := w.collectTargets()
 		staged := make([]stagedReviewer, len(w.staged))
@@ -258,6 +261,25 @@ func (w *batchPreviewWidget) Update(msg tea.Msg) (tea.Model, tea.Cmd) { //nolint
 		}
 	}
 	return w, nil
+}
+
+// toggleAllSiblings ticks every sibling row when any is unticked, and unticks
+// them all when every one is ticked. Rows without a change are toggled too: a
+// ticked no-change row writes nothing (see collectTargets). The focused row is
+// never touched.
+func (w *batchPreviewWidget) toggleAllSiblings() {
+	all := true
+	for _, row := range w.rows {
+		if !row.focused && !row.included {
+			all = false
+			break
+		}
+	}
+	for i := range w.rows {
+		if !w.rows[i].focused {
+			w.rows[i].included = !all
+		}
+	}
 }
 
 func (w *batchPreviewWidget) adjustScroll() {
