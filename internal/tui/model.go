@@ -2214,6 +2214,7 @@ func (m *Model) filterOptions() mrsvc.FilterOptions {
 		SortField:          m.sortField.stateKey(),
 		SortDesc:           m.sortDesc,
 		Phases:             m.filter.Phases,
+		Lanes:              m.filter.Lanes,
 		ExcludedAssignees:  m.filter.ExcludedAssignees,
 		ExcludedReviewers:  m.filter.ExcludedReviewers,
 		ExcludedTicketKeys: m.filter.ExcludedTicketKeys,
@@ -2239,11 +2240,18 @@ func (m *Model) headerFilterState() headerFilterState {
 		Reviewers: len(m.filter.ExcludedReviewers),
 		Tickets:   len(m.filter.ExcludedTicketKeys),
 	}
-	// A nil Phases map means every phase is shown; a non-nil one always carries
-	// all four, so the hidden count is however many are set false. The lane
-	// layout ignores phases, so it hides none.
+	// A nil map means every column is shown; a non-nil one always carries every
+	// column of its layout, so the hidden count is however many are set false.
+	// Each layout counts its own map: phases for the team view, lanes for the
+	// point of view.
 	if m.boardLayout().viewer == "" {
 		for _, shown := range m.filter.Phases {
+			if !shown {
+				s.Columns++
+			}
+		}
+	} else {
+		for _, shown := range m.filter.Lanes {
 			if !shown {
 				s.Columns++
 			}

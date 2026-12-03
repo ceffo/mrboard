@@ -83,6 +83,37 @@ func TestYAMLStore_SaveLoad_RoundTripsLoadViewSettings(t *testing.T) {
 	assert.Contains(t, string(raw), "load_remaining: true")
 }
 
+func TestYAMLStore_SaveLoad_RoundTripsPerViewColumnVisibility(t *testing.T) {
+	store, err := New(Config{Dir: t.TempDir()})
+	require.NoError(t, err)
+
+	want := domain.DefaultAppState()
+	want.Filter.Phases = map[domain.MRPhase]bool{domain.PhaseDraft: false, domain.PhaseReadyToMerge: true}
+	want.Filter.Lanes = map[domain.Lane]bool{domain.LaneWorking: false, domain.LaneReviewing: true}
+	require.NoError(t, store.Save(want))
+
+	got, err := store.Load()
+
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+}
+
+// A state.yaml written before the point of view had its own column visibility
+// loads with every lane shown.
+func TestYAMLStore_Load_FileWithoutLanesStillLoads(t *testing.T) {
+	dir := t.TempDir()
+	old := "sort_field: age\nfilter:\n  phases:\n    0: false\n    1: true\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "state.yaml"), []byte(old), 0o600))
+	store, err := New(Config{Dir: dir})
+	require.NoError(t, err)
+
+	got, err := store.Load()
+
+	require.NoError(t, err)
+	assert.Equal(t, map[domain.MRPhase]bool{domain.PhaseDraft: false, domain.PhaseNeedsReview: true}, got.Filter.Phases)
+	assert.Empty(t, got.Filter.Lanes)
+}
+
 // A state.yaml written before the load view existed loads with the view's
 // settings empty, which the TUI reads as its defaults.
 func TestYAMLStore_Load_FileWithoutLoadViewSettingsStillLoads(t *testing.T) {

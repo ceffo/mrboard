@@ -15,6 +15,7 @@ import (
 const (
 	userDave = "dave"
 	userErin = "erin"
+	userZed  = "zed" // assigns !3, so the assignee filter can exclude it
 
 	ticketOD1  = "OD-1"
 	ticketOD2  = "OD-2"
@@ -227,18 +228,68 @@ func TestComputeLoad(t *testing.T) {
 			mutate: func(o *mrsvc.LoadOptions) {
 				o.Group = mrsvc.LoadByTicket
 				o.Filter.MyView, o.Filter.CurrentUser = true, userBob
-				o.Filter.ExcludedAssignees = []string{"zed"}
+				o.Filter.ExcludedAssignees = []string{userZed}
 			},
 			want: []groupSummary{
 				{Key: ticketOD1, Total: total(100, false), Lines: []string{"!1"}},
 			},
 			wantTeam: total(100, false), wantCount: 1, wantPopCnt: 6,
 		},
+		{
+			name: "point of view ignores phases: bob's needs-review MR stays",
+			mutate: func(o *mrsvc.LoadOptions) {
+				o.Group = mrsvc.LoadByTicket
+				o.Filter.MyView, o.Filter.CurrentUser = true, userBob
+				o.Filter.ExcludedAssignees = []string{userZed}
+				o.Filter.Phases = map[domain.MRPhase]bool{domain.PhaseDraft: true}
+			},
+			want: []groupSummary{
+				{Key: ticketOD1, Total: total(100, false), Lines: []string{"!1"}},
+			},
+			wantTeam: total(100, false), wantCount: 1, wantPopCnt: 6,
+		},
+		{
+			name: "point of view lane filter keeps bob's reviewing lane",
+			mutate: func(o *mrsvc.LoadOptions) {
+				o.Group = mrsvc.LoadByTicket
+				o.Filter.MyView, o.Filter.CurrentUser = true, userBob
+				o.Filter.ExcludedAssignees = []string{userZed}
+				o.Filter.Lanes = map[domain.Lane]bool{domain.LaneReviewing: true}
+			},
+			want: []groupSummary{
+				{Key: ticketOD1, Total: total(100, false), Lines: []string{"!1"}},
+			},
+			wantTeam: total(100, false), wantCount: 1, wantPopCnt: 6,
+		},
+		{
+			name: "point of view lane filter drops an MR whose lane is hidden",
+			mutate: func(o *mrsvc.LoadOptions) {
+				o.Group = mrsvc.LoadByTicket
+				o.Filter.MyView, o.Filter.CurrentUser = true, userBob
+				o.Filter.ExcludedAssignees = []string{userZed}
+				o.Filter.Lanes = map[domain.Lane]bool{domain.LaneApproved: true}
+			},
+			want:     []groupSummary{},
+			wantTeam: total(0, false), wantCount: 0, wantPopCnt: 6,
+		},
+		{
+			name: "team view ignores lanes",
+			mutate: func(o *mrsvc.LoadOptions) {
+				o.Group = mrsvc.LoadByTicket
+				o.Filter.Lanes = map[domain.Lane]bool{domain.LaneApproved: true}
+			},
+			want: []groupSummary{
+				{Key: ticketOD1, Total: total(140, true), Lines: []string{"!1", "!8", "!2"}},
+				{Key: ticketOD2, Total: total(30, false), Lines: []string{"!3"}},
+				{Key: "*", Total: total(15, false), Lines: []string{"!5", "!7"}},
+			},
+			wantTeam: total(185, true), wantCount: 6, wantPopCnt: 6,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mrs := loadFixture()
-			mrs[2].Assignee = "zed" // !3: excluded by the assignee filter case
+			mrs[2].Assignee = userZed // !3: excluded by the assignee filter case
 			opts := loadOpts()
 			if tt.mutate != nil {
 				tt.mutate(&opts)

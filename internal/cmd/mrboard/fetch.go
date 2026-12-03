@@ -182,6 +182,7 @@ func boardFilterOptions(
 		SortField:          state.SortField,
 		SortDesc:           state.SortDesc,
 		Phases:             state.Filter.Phases,
+		Lanes:              state.Filter.Lanes,
 		ExcludedAssignees:  state.Filter.ExcludedAssignees,
 		ExcludedReviewers:  state.Filter.ExcludedReviewers,
 		ExcludedTicketKeys: state.Filter.ExcludedTicketKeys,

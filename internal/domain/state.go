@@ -14,6 +14,10 @@ import "time"
 type FilterCriteria struct {
 	// Phases is nil/empty = show all phases; otherwise only listed phases are shown.
 	Phases map[MRPhase]bool `yaml:"phases,omitempty"`
+	// Lanes is the point of view's counterpart of Phases: nil/empty = show all
+	// lanes; otherwise only listed lanes are shown. Each view keeps its own
+	// visibility, so hiding a phase never hides a lane, nor the reverse.
+	Lanes map[Lane]bool `yaml:"lanes,omitempty"`
 	// ExcludedAssignees is nil/empty = show every assignee; otherwise MRs
 	// assigned to a listed username are hidden.
 	ExcludedAssignees []string `yaml:"excluded_assignees,omitempty"`

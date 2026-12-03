@@ -31,6 +31,8 @@ func TestBoardFilterOptions_CarriesSavedState(t *testing.T) {
 		SortField: "age",
 		SortDesc:  true,
 		Filter: domain.FilterCriteria{
+			Phases:            map[domain.MRPhase]bool{domain.PhaseDraft: false},
+			Lanes:             map[domain.Lane]bool{domain.LaneWorking: false},
 			ExcludedAssignees: []string{userBob},
 			ExcludeTicketless: true,
 		},
@@ -38,6 +40,8 @@ func TestBoardFilterOptions_CarriesSavedState(t *testing.T) {
 
 	got := boardFilterOptions(state, domain.ViewMine, userAlice, domain.NewTicketKeyMatcher(false))
 
+	assert.Equal(t, state.Filter.Phases, got.Phases)
+	assert.Equal(t, state.Filter.Lanes, got.Lanes)
 	assert.True(t, got.MyView)
 	assert.Equal(t, userAlice, got.CurrentUser)
 	assert.Equal(t, "age", got.SortField)

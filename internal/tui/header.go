@@ -41,7 +41,7 @@ type headerFilterState struct {
 	// segment reads "@viewer", or "me" when it is empty.
 	Viewer    string
 	Sprint    bool
-	Columns   int // phase columns hidden, of the four the board draws
+	Columns   int // columns hidden in the layout the board draws: phases, or lanes in the point of view
 	Assignees int
 	Reviewers int
 	Tickets   int // excluded issue IDs, counting "no ID" as one

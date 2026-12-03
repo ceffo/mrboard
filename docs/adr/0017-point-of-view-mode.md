@@ -87,10 +87,21 @@ reviewers. The adapters derive it from the same discussion stream as the reviewe
 reads (REST and GraphQL) agree. A reviewer whose state is anything but `NotStarted` has also
 participated.
 
-### Phase columns do not filter the point of view
+### Column visibility follows the active view
 
-The phase-column visibility setting belongs to the phase board. The point of view ignores it and the
-header counts no hidden columns there: every lane always shows every MR that concerns the user.
+The column-visibility setting lists the columns of the layout on screen: the four phases in the team
+view, the five lanes in the point of view. A setting must never be a silent no-op, so each view
+owns its own: `filter.phases` and `filter.lanes` in `state.yaml` (`lanes` is optional, an existing
+file still loads with every lane shown). Hiding a phase never hides a lane, nor the reverse.
+
+- The settings panel switches its Status strip as soon as "My MRs only" is toggled, keeping both
+  choices.
+- The header's hidden-columns count reports the active view's hidden columns.
+- A hidden lane hides the MRs that land in it for the viewer; a merged MR has no lane and stays.
+- `mrboard fetch --filtered` / `--view` and the load view apply the same per-view visibility.
+
+Until this was decided the point of view ignored the phase setting entirely, so no MR was hidden
+there and the setting offered columns that were not on screen.
 
 ### One owner
 

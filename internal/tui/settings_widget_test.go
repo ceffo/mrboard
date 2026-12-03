@@ -186,6 +186,61 @@ func TestSettingsWidget_FilterView_OmittedWhenUnavailable(t *testing.T) {
 	assert.Equal(t, filterFocusAssignee, w.filterFocused)
 }
 
+// The Status strip lists the columns of the layout the board is about to show,
+// and flipping "My MRs only" swaps the strip while each view keeps its own
+// choices.
+func TestSettingsWidget_Status_FollowsTheViewCheckbox(t *testing.T) {
+	press := func(w settingsWidget, msg tea.KeyPressMsg) settingsWidget {
+		updated, _ := w.Update(msg)
+		return updated.(settingsWidget) //nolint:forcetypeassert
+	}
+	toggle := tea.KeyPressMsg{Code: ' '}
+
+	w := newTestSettingsWidget()
+	w.SetSize(160, 40)
+	w.tab = tabFilters
+	assert.Contains(t, w.render(), "Needs Author Action", "the team view lists phases")
+	assert.NotContains(t, w.render(), "Waiting for Reviews")
+
+	// Hide the first phase, then switch to the point of view.
+	w.filterFocused = filterFocusStatus
+	w = press(w, toggle)
+	w.filterFocused = filterFocusView
+	w.filterView.cursor = 0
+	w = press(w, toggle)
+	require.True(t, w.filterView.myMRsOnly)
+	assert.Contains(t, w.render(), "Waiting for Reviews", "the point of view lists lanes")
+	assert.NotContains(t, w.render(), "Needs Author Action")
+
+	// Hide the last lane; each view keeps its own hidden column.
+	w.filterFocused = filterFocusStatus
+	w.filterStatus.cursor = len(domain.Lanes) - 1
+	w = press(w, toggle)
+	applied := w.buildApplied()
+	assert.Equal(t, map[domain.Lane]bool{
+		domain.LaneWorking: true, domain.LaneRework: true, domain.LaneWaitingForReviews: true,
+		domain.LaneReviewing: true, domain.LaneApproved: false,
+	}, applied.Filter.Lanes)
+	assert.False(t, applied.Filter.Phases[domain.PhaseDraft])
+
+	// Back to the team view: the strip is clamped to the phases and Draft is still hidden.
+	w.filterFocused = filterFocusView
+	w = press(w, toggle)
+	require.False(t, w.filterView.myMRsOnly)
+	assert.Contains(t, w.render(), "Needs Author Action")
+	assert.Less(t, w.filterStatus.cursor, len(phaseLabels))
+	assert.False(t, w.filterStatus.phases[0])
+	assert.NotNil(t, w.buildApplied().Filter.Lanes, "the lane choice survives the round trip")
+}
+
+// A strip with nothing hidden persists as absent, so state.yaml stays small.
+func TestSettingsWidget_BuildApplied_ShowAllPersistsNoVisibilityMaps(t *testing.T) {
+	applied := newTestSettingsWidget().buildApplied()
+
+	assert.Nil(t, applied.Filter.Phases)
+	assert.Nil(t, applied.Filter.Lanes)
+}
+
 // TestSettingsWidget_Enter_LeavesTheFocusedItemAlone locks in the removal of
 // the panel's confirm key. Enter used to share a case with Toggle, so the act
 // of dismissing the panel re-fired activate() and flipped whatever the cursor
