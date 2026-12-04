@@ -323,6 +323,8 @@ type Model struct {
 	sortField          sortField
 	sortDesc           bool
 	filter             domain.FilterCriteria
+	filteredTicket     string
+	filteredAuthor     string
 	includeReviewerMRs bool
 	reviewerMRsInStore bool // true once allMRs contains reviewer-source MRs
 	fetchCancel        context.CancelFunc
@@ -968,6 +970,10 @@ func (m Model) requireFocusedMR(
 // handleKeyDetail handles keys while the detail panel owns focus.
 func (m Model) handleKeyDetail(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
+	case m.detailKeys.TicketOnly.Match(msg):
+		return m.toggleTicketFilter()
+	case m.detailKeys.AuthorOnly.Match(msg):
+		return m.toggleAuthorFilter()
 	case m.detailKeys.Close.Match(msg):
 		m.closeDetail()
 		return m, nil
@@ -1032,6 +1038,44 @@ func (m *Model) toggleView() {
 	m.saveState()
 }
 
+func (m Model) toggleTicketFilter() (tea.Model, tea.Cmd) {
+	cmd := m.toggleMRFilter(&m.filteredTicket, func(mr *domain.MergeRequest) string {
+		return m.keyMatcher.ExtractFromTitle(mr.Title)
+	}, "This MR has no Jira ID")
+	return m, cmd
+}
+
+func (m Model) toggleAuthorFilter() (tea.Model, tea.Cmd) {
+	cmd := m.toggleMRFilter(&m.filteredAuthor, func(mr *domain.MergeRequest) string {
+		return mr.AuthorUsername()
+	}, "This MR has no author")
+	return m, cmd
+}
+
+func (m *Model) toggleMRFilter(
+	active *string, valueFromMR func(*domain.MergeRequest) string, missingValue string,
+) tea.Cmd {
+	if *active != "" {
+		*active = ""
+	} else {
+		mr := m.focusedMR()
+		if m.showDetail {
+			mr = m.detail.mr
+		}
+		if mr == nil {
+			return nil
+		}
+		value := valueFromMR(mr)
+		if value == "" {
+			return m.toast(toast.InfoAlert, missingValue)
+		}
+		*active = value
+	}
+	m.applyMRFilter()
+	m.updateTicketKey()
+	return nil
+}
+
 // handleKeyBoard handles keys while the kanban board owns focus.
 func (m Model) handleKeyBoard(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// Custom commands sit above BoardCtx in the stack (see baseStack), so a
@@ -1091,6 +1135,10 @@ func (m Model) handleKeyBoard(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case m.keys.Filter.Match(msg):
 		m.openSettings(tabFilters)
 		return m, nil
+	case m.keys.TicketOnly.Match(msg):
+		return m.toggleTicketFilter()
+	case m.keys.AuthorOnly.Match(msg):
+		return m.toggleAuthorFilter()
 	case m.keys.Reviewers.Match(msg):
 		return m.requireFocusedMR("reviewers", func(mr *domain.MergeRequest) (tea.Model, tea.Cmd) {
 			siblings := m.SiblingMRs(m.keyMatcher.ExtractFromTitle(mr.Title))
@@ -2211,6 +2259,8 @@ func (m *Model) filterOptions() mrsvc.FilterOptions {
 	return mrsvc.FilterOptions{
 		MyView:             m.viewMode == domain.ViewMine,
 		CurrentUser:        m.currentUser,
+		OnlyTicketKey:      m.filteredTicket,
+		OnlyAuthor:         m.filteredAuthor,
 		SortField:          m.sortField.stateKey(),
 		SortDesc:           m.sortDesc,
 		Phases:             m.filter.Phases,
@@ -2236,6 +2286,8 @@ func (m *Model) headerFilterState() headerFilterState {
 		Mine:      m.viewMode == domain.ViewMine,
 		Viewer:    m.currentUser,
 		Sprint:    m.sprintFilterActive,
+		Ticket:    m.filteredTicket,
+		Author:    m.filteredAuthor,
 		Assignees: len(m.filter.ExcludedAssignees),
 		Reviewers: len(m.filter.ExcludedReviewers),
 		Tickets:   len(m.filter.ExcludedTicketKeys),

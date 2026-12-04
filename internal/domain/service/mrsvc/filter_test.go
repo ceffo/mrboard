@@ -319,6 +319,33 @@ func mrTitled(id int, title, repo string, iid int) domain.MergeRequest {
 	return domain.MergeRequest{ID: id, IID: iid, ProjectPath: repo, Title: title, CreatedAt: t0}
 }
 
+func TestAuthorAndTicketScopesUseExistingFilters(t *testing.T) {
+	mrs := []domain.MergeRequest{
+		{ID: 1, IID: 1, Title: "feat(od-100): assigned", Author: userBob, Assignee: userAlice},
+		{ID: 2, IID: 2, Title: "feat(OD-100): unassigned", Author: userAlice},
+		{ID: 3, IID: 3, Title: "feat(OD-100): reassigned", Author: userAlice, Assignee: userBob},
+		{ID: 4, IID: 4, Title: "feat(OD-1000): different ticket", Author: userAlice},
+	}
+	matcher := domain.NewTicketKeyMatcher(true)
+	opts := mrsvc.FilterOptions{OnlyAuthor: userAlice, OnlyTicketKey: ticketOD100, KeyMatcher: matcher}
+	assert.Equal(t, []int{1, 2}, ids(mrsvc.FilterAndSort(mrs, opts)))
+
+	loadOpts := mrsvc.LoadOptions{
+		SprintStart: t0,
+		SprintKeys:  map[string]bool{ticketOD100: true},
+		KeyMatcher:  matcher,
+		Filter:      opts,
+	}
+	load := mrsvc.ComputeLoad(mrs, loadOpts)
+	assert.Equal(t, 2, load.MRCount)
+	assert.Equal(t, 3, load.PopulationCount)
+
+	opts.ExcludedTicketKeys = []string{ticketOD100}
+	assert.Empty(t, mrsvc.FilterAndSort(mrs, opts))
+	loadOpts.Filter = opts
+	assert.Zero(t, mrsvc.ComputeLoad(mrs, loadOpts).MRCount)
+}
+
 func TestFilterAndSort_ExcludedTicketKeys_SingleMatchHidesIt(t *testing.T) {
 	matcher := domain.NewTicketKeyMatcher(false)
 	mrs := []domain.MergeRequest{

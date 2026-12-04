@@ -243,7 +243,15 @@ func (mr MergeRequest) MeasureReviewSize(e SizeExclusions) SizeMeasurement {
 	return e.MeasureReviewSize(mr.DiffStats)
 }
 
-// DisplayAuthor returns the human-readable author name, falling back to the username.
+// AuthorUsername returns the current assignee's username, or the MR opener's when unassigned.
+func (mr MergeRequest) AuthorUsername() string {
+	if mr.Assignee != "" {
+		return mr.Assignee
+	}
+	return mr.Author
+}
+
+// DisplayAuthor returns the human-readable name of the MR opener, falling back to the username.
 func (mr MergeRequest) DisplayAuthor() string {
 	if mr.AuthorName != "" {
 		return mr.AuthorName
@@ -254,11 +262,11 @@ func (mr MergeRequest) DisplayAuthor() string {
 // DisplayAssignee returns the human-readable assignee name, falling back to the
 // assignee username, and then to DisplayAuthor when no assignee is set.
 func (mr MergeRequest) DisplayAssignee() string {
-	if mr.AssigneeName != "" {
-		return mr.AssigneeName
-	}
 	if mr.Assignee != "" {
-		return mr.Assignee
+		if mr.AssigneeName != "" {
+			return mr.AssigneeName
+		}
+		return mr.AuthorUsername()
 	}
 	return mr.DisplayAuthor()
 }

@@ -31,16 +31,16 @@ const (
 // left-hand filter bar. The zero value means the board is showing everything
 // it fetched.
 //
-// The two bool fields are scopes the user stands in and toggles from the
-// board; the int fields are how many values each exclusion list hides. No
-// field carries a name: the bar's job is to report that a dimension is
-// narrowing the board and by how much, and the Filters tab answers which.
+// The bool fields indicate scopes toggled from the board; the int fields
+// count how many values each exclusion list hides.
 type headerFilterState struct {
 	Mine bool
 	// Viewer is whose point of view the board shows while Mine is set; the
 	// segment reads "@viewer", or "me" when it is empty.
 	Viewer    string
 	Sprint    bool
+	Ticket    string
+	Author    string
 	Columns   int // columns hidden in the layout the board draws: phases, or lanes in the point of view
 	Assignees int
 	Reviewers int
@@ -48,7 +48,7 @@ type headerFilterState struct {
 }
 
 func (s headerFilterState) active() bool {
-	return s.Mine || s.Sprint ||
+	return s.Mine || s.Sprint || s.Ticket != "" || s.Author != "" ||
 		s.Columns > 0 || s.Assignees > 0 || s.Reviewers > 0 || s.Tickets > 0
 }
 
@@ -75,6 +75,8 @@ const (
 	pieceAge
 	pieceSprint
 	pieceMine
+	pieceTicket
+	pieceAuthor
 	headerPieceCount
 )
 
@@ -224,6 +226,8 @@ func (h headerWidget) presentPieces() headerPieces {
 	p[pieceAge] = !h.snapshotWrittenAt.IsZero()
 	p[pieceMine] = h.filter.Mine
 	p[pieceSprint] = h.filter.Sprint
+	p[pieceTicket] = h.filter.Ticket != ""
+	p[pieceAuthor] = h.filter.Author != ""
 	p[pieceSprintInfo] = h.filter.Sprint && h.sprintName != ""
 	p[pieceColumns] = h.filter.Columns > 0
 	p[pieceAssignees] = h.filter.Assignees > 0
@@ -279,6 +283,12 @@ func (h headerWidget) filterSegments() []filterSegment {
 	}
 	if h.filter.Sprint {
 		segs = append(segs, filterSegment{piece: pieceSprint, text: "sprint", scope: true})
+	}
+	if h.filter.Ticket != "" {
+		segs = append(segs, filterSegment{piece: pieceTicket, text: h.filter.Ticket, scope: true})
+	}
+	if h.filter.Author != "" {
+		segs = append(segs, filterSegment{piece: pieceAuthor, text: "author @" + h.filter.Author, scope: true})
 	}
 	for _, r := range []struct {
 		piece headerPiece

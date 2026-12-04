@@ -4,7 +4,7 @@
 
 ## Context
 
-The board filters MRs on six independent dimensions: the view scope (`tab`, "my MRs only"), the
+The original board filters narrowed MRs on six independent dimensions: the view scope (`tab`, "my MRs only"), the
 sprint scope (`S`), the four phase columns, and three exclusion lists — assignee, reviewer, and
 issue ID. The last four are set from the Filters tab and persist in `state.yaml`, so a filter
 outlives the session that set it.
@@ -30,11 +30,9 @@ useful — the richer the filtering, the less adequate a single "something is on
 
 ## Non-goals
 
-- **The header never names an individual.** No usernames, no ticket keys, no "included/excluded"
-  prose. The bar's job is to make the user *know to open the Filters tab*, not to replace it.
-  Leaking a teammate's name into permanent chrome is what the `— @username` suffix did wrong.
-- **Not a second control surface.** The bar is read-only. Filters are changed from the Filters
-  tab and the `tab`/`S` keys, and nowhere else.
+- **Summarize saved exclusions by count.** The Filters tab shows the excluded values. Direct
+  scopes show their active value in the header's filter zone.
+- **The bar is read-only.** Filters are changed from the Filters tab or by their shortcuts.
 - **No new theme color tokens.** Every style resolves from the existing `ColorKey` set, so a
   third-party theme keeps working without being republished.
 - **The fetch scope stays out.** `include_reviewer_mrs` decides what is fetched, not what is
@@ -61,9 +59,11 @@ reviewer pills (`[@abarde ⏳ 11d 2h]`), where brackets already mean "a person o
 
 Two shapes, one rule each:
 
-- A **scope** is a bare lowercase word in `Accent`: `me`, `sprint`. These are modes the user
-  stands in and toggles constantly during a standup, so they read as a current stance rather
-  than as a warning.
+- A **scope** uses `Accent`. The point-of-view and sprint scopes identify the current
+  perspective and sprint mode. The MR shortcuts show the active Jira ID or `author @username`
+  because those values are set directly from an MR and live only for the current session.
+  `I` and `A` toggle independently and combine with the saved filters. Pressing an active
+  shortcut clears that scope even if its original MR is no longer visible.
 - A **reduction** is `tag×n` in `Warning`: `col×2`, `asg×3`, `rev×2`, `tkt×5`. The count is of
   values *hidden*, because the failure mode these dimensions cause is data being withheld
   silently — someone un-ticked a teammate three days ago and the board has been lying since.
@@ -87,7 +87,7 @@ of the gap between numerator and denominator with no segment explaining it.
 
 The invariant is: **every segment on the bar accounts for part of why `shown < total`.** It is
 what makes the bar readable left-to-right as "6 of 26, because: me, sprint, asg×3", and it is
-the reason the fetch scope is a non-goal above rather than a seventh segment.
+the reason the fetch scope stays out of the bar.
 
 ### Degradation
 
@@ -95,7 +95,7 @@ Pieces are dropped **whole** as the terminal narrows — never truncated mid-seg
 order, mirroring the policy `footerWidget.fitItems` already uses for the other chrome line:
 
 ```
-(sprint name → ) title → sort → tkt → rev → col → asg → age → sprint → me
+(sprint name → ) title → sort → tkt → rev → col → asg → age → sprint → point of view → Jira ID → author
 ```
 
 Reductions outrank the title and the sort mode because a forgotten filter misrepresents the

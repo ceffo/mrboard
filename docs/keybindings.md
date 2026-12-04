@@ -241,18 +241,22 @@ label. The header has three zones, each with one job — see
 | centre | app or view identity; never carries state |
 | right | snapshot age, refresh spinner, sort mode |
 
-The filter bar uses two segment shapes. A bare word is a *scope* the user is standing
-in and toggles (`me` for `tab`, `sprint` for `S`). A `tag×n` segment counts how many
-values an exclusion list hides (`col`, `asg`, `rev`, `tkt` — all set from the Filters
-tab). Names never appear: the bar says a dimension is narrowing the board and by how
-much, and the Filters tab answers which.
+The filter bar shows active scopes and exclusion counts. `tab` switches the point of view
+and `S` toggles sprint scope. With an MR selected, `I` scopes to its Jira ID and `A` scopes
+to its [author](../GLOSSARY.md#merge-requests). The bar shows the selected values as
+`OD-123` and `author @username`. Each shortcut clears its own scope on the next press.
+To switch values, clear the scope, select another MR, then press the shortcut again.
+Both shortcuts work on the board, in details, and in Review Load for the current session.
+
+A `tag×n` segment counts values hidden by a list in the Filters tab
+(`col`, `asg`, `rev`, `tkt`).
 
 The count leads the bar and is never dropped. With nothing filtered it reads `26 mrs`
 on the plain header background; as soon as any filter is on it becomes `6/26 mrs` on a
 tinted strip — the slash is what signals that filtering is active at all.
 
 Pieces are dropped whole as the terminal narrows, never truncated, in this order:
-title, sort, `tkt`, `rev`, `col`, `asg`, age, `sprint`, `me`. Anything dropped from the
+title, sort, `tkt`, `rev`, `col`, `asg`, age, `sprint`, point of view, Jira ID, author. Anything dropped from the
 bar is counted by a trailing `+n`, and the refresh spinner outlives the age label it
 belongs to.
 

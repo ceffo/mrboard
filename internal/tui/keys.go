@@ -20,6 +20,9 @@ var (
 	actOpenMR = Act("o", "open MR", PriorityCommon, CategoryAct)
 	actDiff   = Act("d", "diff", PriorityCommon, CategoryAct)
 	actCopy   = Act("c", "copy URL", PriorityModal, CategoryAct)
+
+	actTicketOnly = Act("I", "filter by Jira ID", PriorityCommon, CategoryView)
+	actAuthorOnly = Act("A", "filter by author", PriorityCommon, CategoryView)
 )
 
 // actToggleView is shared by the board and the load view; each keymap holds
@@ -79,6 +82,8 @@ type BoardKeyMap struct {
 	OpenTicket Action
 	Settings   Action
 	Filter     Action
+	TicketOnly Action
+	AuthorOnly Action
 	Update     Action
 	Undraft    Action
 	Load       Action
@@ -103,6 +108,8 @@ var DefaultBoardKeyMap = BoardKeyMap{
 	OpenTicket: Act("J", "open jira", PriorityModal, CategoryAct),
 	Settings:   Act(",", "settings", PriorityModal, CategoryGeneral),
 	Filter:     Act("f", "filter", PriorityModal, CategoryView),
+	TicketOnly: actTicketOnly,
+	AuthorOnly: actAuthorOnly,
 	Update:     Act("u", "update", PriorityModal, CategoryAct),
 	Undraft:    Act("U", "undraft", PriorityModal, CategoryAct),
 	Load:       Act("L", "review load", PriorityModal, CategoryView),
@@ -130,6 +137,8 @@ type LoadKeyMap struct {
 	Diff       Action
 	Refresh    Action
 	ToggleView Action
+	TicketOnly Action
+	AuthorOnly Action
 	Close      Action
 }
 
@@ -146,6 +155,8 @@ var DefaultLoadKeyMap = LoadKeyMap{
 	Diff:       actDiff,
 	Refresh:    actRefresh(),
 	ToggleView: actToggleView(),
+	TicketOnly: actTicketOnly,
+	AuthorOnly: actAuthorOnly,
 	Close:      Act("L/esc", "board", PriorityCore, CategoryGeneral, "L", "esc"),
 }
 
@@ -163,6 +174,8 @@ type DetailKeyMap struct {
 	Open       Action
 	CopyURL    Action
 	Diff       Action
+	TicketOnly Action
+	AuthorOnly Action
 }
 
 // DefaultDetailKeyMap is the default keybinding set for the detail panel.
@@ -173,6 +186,8 @@ var DefaultDetailKeyMap = DetailKeyMap{
 	Open:       actOpenMR,
 	CopyURL:    actCopy,
 	Diff:       actDiff,
+	TicketOnly: actTicketOnly,
+	AuthorOnly: actAuthorOnly,
 }
 
 // DetailCtx is the detail-panel context.
