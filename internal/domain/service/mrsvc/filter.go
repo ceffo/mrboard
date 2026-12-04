@@ -13,6 +13,10 @@ type FilterOptions struct {
 	CurrentUser string
 	SortField   string // "repo_iid" | "author" | "age"
 	SortDesc    bool
+	// OnlyAuthor and OnlyTicketKey keep MRs matching the responsible person's
+	// username and extracted ticket key. Empty values leave those dimensions unrestricted.
+	OnlyAuthor    string
+	OnlyTicketKey string
 	// Phases restricts visible open MRs to those whose Phase is true in the map.
 	// A merged MR has no phase and is never narrowed by it.
 	// nil or empty map means all phases are shown. Phases are the team view's
@@ -43,8 +47,8 @@ type FilterOptions struct {
 	// SprintKeys is the set of JIRA issue keys belonging to the active sprint.
 	// Applied only when SprintFilter is true and the set is non-empty.
 	SprintKeys map[string]bool
-	// KeyMatcher extracts an MR's ticket key from its title before matching
-	// it against SprintKeys. The zero value is case-sensitive.
+	// KeyMatcher extracts an MR's ticket key from its title for ticket filters.
+	// The zero value is case-sensitive.
 	KeyMatcher domain.TicketKeyMatcher
 }
 
@@ -107,7 +111,7 @@ func filterByLanes(mrs []domain.MergeRequest, opts FilterOptions) []domain.Merge
 }
 
 func filterByAssignees(mrs []domain.MergeRequest, opts FilterOptions) []domain.MergeRequest {
-	if len(opts.ExcludedAssignees) == 0 {
+	if len(opts.ExcludedAssignees) == 0 && opts.OnlyAuthor == "" {
 		return mrs
 	}
 	excluded := make(map[string]bool, len(opts.ExcludedAssignees))
@@ -116,11 +120,8 @@ func filterByAssignees(mrs []domain.MergeRequest, opts FilterOptions) []domain.M
 	}
 	filtered := make([]domain.MergeRequest, 0, len(mrs))
 	for _, mr := range mrs {
-		effective := mr.Assignee
-		if effective == "" {
-			effective = mr.Author
-		}
-		if !excluded[effective] {
+		author := mr.AuthorUsername()
+		if !excluded[author] && (opts.OnlyAuthor == "" || author == opts.OnlyAuthor) {
 			filtered = append(filtered, mr)
 		}
 	}
@@ -151,10 +152,9 @@ func filterByReviewers(mrs []domain.MergeRequest, opts FilterOptions) []domain.M
 	return filtered
 }
 
-// filterByTicket applies the Issue ID filter: ExcludedTicketKeys and
-// ExcludeTicketless combine with OR, same as unioning another key into the set.
+// filterByTicket applies the exact ticket scope and saved issue ID exclusions.
 func filterByTicket(mrs []domain.MergeRequest, opts FilterOptions) []domain.MergeRequest {
-	if !opts.ExcludeTicketless && len(opts.ExcludedTicketKeys) == 0 {
+	if opts.OnlyTicketKey == "" && !opts.ExcludeTicketless && len(opts.ExcludedTicketKeys) == 0 {
 		return mrs
 	}
 	excluded := make(map[string]bool, len(opts.ExcludedTicketKeys))
@@ -164,6 +164,9 @@ func filterByTicket(mrs []domain.MergeRequest, opts FilterOptions) []domain.Merg
 	filtered := make([]domain.MergeRequest, 0, len(mrs))
 	for _, mr := range mrs {
 		k := opts.KeyMatcher.ExtractFromTitle(mr.Title)
+		if opts.OnlyTicketKey != "" && k != opts.OnlyTicketKey {
+			continue
+		}
 		if (k == "" && opts.ExcludeTicketless) || (k != "" && excluded[k]) {
 			continue
 		}
@@ -220,14 +223,7 @@ func sortedMRs(mrs []domain.MergeRequest, field string, desc bool) []domain.Merg
 		var less, equal bool
 		switch field {
 		case "assignee":
-			aa := a.Assignee
-			if aa == "" {
-				aa = a.Author
-			}
-			ba := b.Assignee
-			if ba == "" {
-				ba = b.Author
-			}
+			aa, ba := a.AuthorUsername(), b.AuthorUsername()
 			less, equal = aa < ba, aa == ba
 		case "age":
 			less, equal = b.CreatedAt.Before(a.CreatedAt), a.CreatedAt.Equal(b.CreatedAt)

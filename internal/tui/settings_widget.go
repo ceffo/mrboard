@@ -790,10 +790,7 @@ func BuildAuthorsReviewers(mrs []domain.MergeRequest) (assignees, reviewers []st
 	assigneeSet := make(map[string]bool)
 	reviewerSet := make(map[string]bool)
 	for _, mr := range mrs {
-		u := mr.Assignee
-		if u == "" {
-			u = mr.Author
-		}
+		u := mr.AuthorUsername()
 		if u != "" {
 			assigneeSet[u] = true
 		}

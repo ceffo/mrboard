@@ -326,6 +326,50 @@ func TestModel_SprintToggle_KeepsSameMRSelected(t *testing.T) {
 	assert.Equal(t, want.IID, m2.board.FocusedMR().IID)
 }
 
+func TestModel_SelectedMRFiltersToggleIndependently(t *testing.T) {
+	mrs := []domain.MergeRequest{
+		{IID: 1, Title: "feat(OD-1): Selected", Author: editorTestOther, Assignee: editorTestApprover},
+		{IID: 2, Title: "feat(OD-1): Same ticket", Author: editorTestOther, Assignee: editorTestApprover},
+		{IID: 3, Title: "feat(OD-10): Same author", Author: editorTestApprover},
+		{IID: 4, Title: "Ticketless", Author: editorTestOther},
+	}
+	m := makeModel(t, mrs, "")
+	require.Equal(t, mrs[0].Key(), m.Selected())
+
+	for _, step := range []struct {
+		key   rune
+		shown int
+		state string
+	}{
+		{'I', 2, "2/4 mrs · OD-1"},
+		{'A', 2, "2/4 mrs · OD-1 · author @" + editorTestApprover},
+		{'I', 3, "3/4 mrs · author @" + editorTestApprover},
+		{'A', 4, "4 mrs"},
+	} {
+		next, _ := m.Update(tea.KeyPressMsg{Code: step.key, Text: string(step.key)})
+		m = next.(Model)
+		assert.Equal(t, step.shown, m.header.shown)
+		assert.Contains(t, plain(m.header.render()), step.state)
+		assert.Equal(t, mrs[0].Key(), m.Selected())
+	}
+}
+
+func TestModel_SelectedMRFilterCanClearAfterTheMatchingMRDisappears(t *testing.T) {
+	mrs := someMRs()
+	m := makeModel(t, mrs, "")
+	key := tea.KeyPressMsg{Code: 'A', Text: "A"}
+	next, _ := m.Update(key)
+	m = next.(Model)
+	next, _ = m.Update(FetchResultMsg{MRs: mrs[1:]})
+	m = next.(Model)
+	require.Nil(t, m.board.FocusedMR())
+
+	next, _ = m.Update(key)
+	m = next.(Model)
+	assert.Empty(t, m.header.filter.Author)
+	assert.Equal(t, 1, m.header.shown)
+}
+
 func TestModel_ViewToggle_KeepsSameMRSelected(t *testing.T) {
 	m := selectSecondMR(t, makeModel(t, someMRs(), "bob"))
 	want := m.Selected()

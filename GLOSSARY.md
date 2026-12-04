@@ -2,6 +2,13 @@
 
 A kanban board of GitLab merge requests and their review status, used at team standups.
 
+## Merge requests
+
+**Author**:
+The person responsible for an MR in mrboard. This is the current assignee when one is set,
+or the person who opened the MR when it is unassigned.
+_Avoid_: owner, assignee (as a synonym for Author)
+
 ## Point of view
 
 **Point of view**:
@@ -9,8 +16,8 @@ The board seen from one user: only the MRs that **concern** them, grouped into *
 _Avoid_: ME filter, my MRs filter
 
 **Concerns**:
-An MR concerns a user when they are its author or assignee, a **required reviewer**, or a
-**participant**.
+An MR concerns a user when they opened it, are its current assignee, are a **required reviewer**,
+or are a **participant**.
 _Avoid_: relevant, involves
 
 **Lane**:

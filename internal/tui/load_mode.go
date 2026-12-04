@@ -192,6 +192,10 @@ func (m Model) loadSprintNote() string {
 func (m Model) handleKeyLoad(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	k := m.loadKeys
 	switch {
+	case k.TicketOnly.Match(msg):
+		return m.toggleTicketFilter()
+	case k.AuthorOnly.Match(msg):
+		return m.toggleAuthorFilter()
 	case k.Close.Match(msg):
 		m.closeLoad()
 		return m, nil
