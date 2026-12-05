@@ -293,6 +293,7 @@ type Model struct {
 	batchPreview       *batchPreviewWidget
 	versionw           *versionWidget
 	confirm            *confirmWidget
+	quitConfirm        *confirmWidget // quit dialog; outside the overlay slot so cancelling keeps the layer below
 	diffView           diffViewWidget
 	overlay            overlayRouter
 	showHelp           bool // '?' help modal open
@@ -804,7 +805,7 @@ func (m Model) coreUpdate(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case ReviewersSavedMsg:
 		return m.handleReviewersSaved(msg)
 
-	case NotifyResultMsg, approverAnnounceResultMsg:
+	case notifyRequestedMsg, NotifyResultMsg, approverAnnounceResultMsg:
 		return m.handleNotificationResult(msg)
 
 	case CommandResultMsg, CommandStartedMsg, commandRefreshResultMsg:
@@ -874,16 +875,25 @@ func (m Model) baseStack() []*Context {
 	return append(stack, BoardCtx, m.customCommands.Context())
 }
 
-// contextStack is baseStack plus the help modal context when it is open.
+// contextStack is baseStack plus the context of the help modal or quit dialog
+// when one is open.
 func (m Model) contextStack() []*Context {
 	stack := m.baseStack()
 	if m.showHelp {
 		stack = append(stack, HelpCtx)
 	}
+	if m.quitConfirm != nil {
+		stack = append(stack, ConfirmCtx)
+	}
 	return stack
 }
 
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	// ctrl+c quits from anywhere, including under the help modal.
+	if msg.String() == "ctrl+c" {
+		return m.quit()
+	}
+
 	// The help modal owns all key input while open.
 	if m.showHelp {
 		if DefaultHelpKeyMap.Close.Match(msg) {
@@ -892,20 +902,30 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	// So does the quit dialog; any key but its two is ignored, q included.
+	if m.quitConfirm != nil {
+		switch {
+		case m.confirmKeys.Confirm.Match(msg):
+			return m.quit()
+		case m.confirmKeys.Cancel.Match(msg):
+			m.quitConfirm = nil
+		}
+		return m, nil
+	}
+
 	stack := m.baseStack()
 	top := stack[len(stack)-1]
-	captures := top.CapturesText()
+	captures := top.ownsKeys()
 
 	// Base-context keys apply unless shadowed by the top context or consumed
-	// by a focused text input; ctrl+c quits unconditionally.
-	if DefaultBaseKeyMap.Quit.Match(msg) &&
-		(msg.String() == "ctrl+c" || (!captures && !top.binds(msg.String()))) {
-		if m.fetchCancel != nil {
-			m.fetchCancel()
-		}
-		return m, tea.Quit
+	// by a focused text input or dialog. q asks before quitting, from the board
+	// and from every layer above it; ctrl+c, handled above, never asks.
+	shadowed := top != BaseCtx && top.binds(msg.String())
+	if DefaultBaseKeyMap.Quit.Match(msg) && !captures && !shadowed {
+		m.quitConfirm = newQuitConfirmDialog(m.styles, m.confirmKeys)
+		return m, nil
 	}
-	if !captures && !top.binds(msg.String()) && DefaultBaseKeyMap.Help.Match(msg) {
+	if !captures && !shadowed && DefaultBaseKeyMap.Help.Match(msg) {
 		m.showHelp = true
 		return m, nil
 	}
@@ -949,6 +969,14 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleKeyLoad(msg)
 	}
 	return m.handleKeyBoard(msg)
+}
+
+// quit cancels any in-flight fetch and ends the program.
+func (m Model) quit() (tea.Model, tea.Cmd) {
+	if m.fetchCancel != nil {
+		m.fetchCancel()
+	}
+	return m, tea.Quit
 }
 
 // requireFocusedMR is the single guard for every keybinding that needs the
@@ -1157,8 +1185,9 @@ func (m Model) handleKeyBoard(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if m.notifier == nil {
 				return m, nil
 			}
-			m.logger.Info("tui: notify key pressed", "mr_iid", mr.IID, "mr_title", mr.Title)
-			return m, m.notifyCmd(mr)
+			m.confirm = newNotifyConfirmDialog(*mr, m.styles, m.confirmKeys)
+			m.overlay.openOverlay(overlayKindConfirm)
+			return m, nil
 		})
 	case m.keys.OpenTicket.Match(msg):
 		return m.requireFocusedMR("open-ticket", func(mr *domain.MergeRequest) (tea.Model, tea.Cmd) {
@@ -1530,6 +1559,9 @@ func (m Model) renderContent() string {
 	screen := m.renderScreen()
 	if m.showHelp {
 		screen = m.renderWithOverlay(screen, m.helpModal.render(m.baseStack()))
+	}
+	if m.quitConfirm != nil {
+		screen = m.renderWithOverlay(screen, m.quitConfirm.render())
 	}
 	return screen
 }
@@ -2218,6 +2250,9 @@ func (m *Model) applyTheme() {
 	m.versionw.SetStyles(m.styles)
 	if m.confirm != nil {
 		m.confirm.styles = m.styles
+	}
+	if m.quitConfirm != nil {
+		m.quitConfirm.styles = m.styles
 	}
 }
 

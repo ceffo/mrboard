@@ -147,6 +147,13 @@ func (m Model) approverAnnounceCmd(
 // handleNotificationResult routes the outcome of either kind of Teams delivery:
 // the manual notify key or an approver-change announcement.
 func (m Model) handleNotificationResult(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if req, ok := msg.(notifyRequestedMsg); ok {
+		if m.notifier == nil {
+			return m, nil
+		}
+		m.logger.Info("tui: notify confirmed", "mr_iid", req.MR.IID, "mr_title", req.MR.Title)
+		return m, m.notifyCmd(&req.MR)
+	}
 	if announce, ok := msg.(approverAnnounceResultMsg); ok {
 		return m.handleApproverAnnounceResult(announce)
 	}

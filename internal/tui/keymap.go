@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strings"
 
 	"charm.land/bubbles/v2/key"
 )
@@ -92,6 +93,7 @@ type Context struct {
 	name         string
 	title        string
 	capturesText bool // a focused text input consumes printable keys
+	modal        bool // a dialog answers to its own keys only
 	actions      []*Action
 	groups       []footerGroup
 	// footerTransparent: see WithFooterTransparent.
@@ -107,6 +109,13 @@ type ContextOpt func(*Context)
 // are suppressed while it is on top of the stack.
 func WithCapturesText() ContextOpt {
 	return func(c *Context) { c.capturesText = true }
+}
+
+// WithModal marks the context as a dialog that answers to its own keys only:
+// base-context actions (help, quit) are suppressed while it is on top of the
+// stack, and the footer shows just the dialog's own keys.
+func WithModal() ContextOpt {
+	return func(c *Context) { c.modal = true }
 }
 
 // WithFooterTransparent marks a context that adds key bindings to the stack
@@ -205,6 +214,10 @@ func (c *Context) Title() string { return c.title }
 // CapturesText reports whether a focused text input owns printable keys.
 func (c *Context) CapturesText() bool { return c.capturesText }
 
+// ownsKeys reports whether the context consumes every key, so the base
+// context's actions are unreachable and not shown: a text input or a dialog.
+func (c *Context) ownsKeys() bool { return c.capturesText || c.modal }
+
 // binds reports whether the context claims the given raw key (used for
 // shadowing checks against lower stack entries).
 func (c *Context) binds(rawKey string) bool {
@@ -223,6 +236,21 @@ type footerItem struct {
 // (priority, declaration order), with grouped actions collapsed into their
 // group entry and modal-only or disabled actions excluded.
 func (c *Context) footerItems() []footerItem {
+	items := c.items(false)
+	sort.SliceStable(items, func(i, j int) bool { return items[i].priority < items[j].priority })
+	return items
+}
+
+// hintItems returns every enabled action of the context in declaration order,
+// grouped actions collapsed into their group entry. Unlike footerItems it keeps
+// modal-only actions: a popup's own hint line lists all the keys the popup
+// answers to, not just those worth a footer slot.
+func (c *Context) hintItems() []footerItem { return c.items(true) }
+
+// items collects the context's key/label items in declaration order. Modal-only
+// actions are included only when withModal is set; a footer group always yields
+// its entry at the position of its first enabled member.
+func (c *Context) items(withModal bool) []footerItem {
 	groupOf := map[*Action]*footerGroup{}
 	groupHead := map[*footerGroup]*Action{}
 	for gi := range c.groups {
@@ -249,13 +277,31 @@ func (c *Context) footerItems() []footerItem {
 			}
 			continue
 		}
-		if a.Priority == PriorityModal {
+		if a.Priority == PriorityModal && !withModal {
 			continue
 		}
 		items = append(items, footerItem{key: a.Help().Key, label: a.Help().Desc, priority: a.Priority})
 	}
-	sort.SliceStable(items, func(i, j int) bool { return items[i].priority < items[j].priority })
 	return items
+}
+
+// hintSep separates items on every key-hint line: the footer and the popups'
+// own hint lines.
+const hintSep = " • "
+
+// plain is the item's unstyled "key label" text.
+func (it footerItem) plain() string { return it.key + " " + it.label }
+
+// renderHints renders the popup hint line of ctx: every enabled action as
+// "key label", joined like the footer's items and indented to the popup's
+// content margin. The caller styles it.
+func renderHints(ctx *Context) string {
+	items := ctx.hintItems()
+	parts := make([]string, len(items))
+	for i, it := range items {
+		parts[i] = it.plain()
+	}
+	return "  " + strings.Join(parts, hintSep)
 }
 
 // helpEntry is one key/label row of the help modal.
@@ -278,7 +324,7 @@ func helpSections(stack []*Context) []helpSection {
 	claimed := map[string]bool{}
 	for i := len(stack) - 1; i >= 0; i-- {
 		ctx := stack[i]
-		if i < len(stack)-1 && stack[len(stack)-1].CapturesText() {
+		if i < len(stack)-1 && stack[len(stack)-1].ownsKeys() {
 			break // text input on top: lower contexts are unreachable
 		}
 		for _, a := range ctx.actions {

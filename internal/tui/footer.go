@@ -29,8 +29,8 @@ func (f *footerWidget) SetWidth(w int) { f.width = w }
 
 // render builds the status line for the given context stack (bottom → top).
 // Layout: `? help • <top-context items by priority> • q quit …… version`.
-// While the top context captures text, only its own items are shown (base
-// help/quit keys go to the text input instead).
+// While the top context owns every key (a text input or a dialog), only its
+// own items are shown (base help/quit keys are unreachable there).
 func (f footerWidget) render(stack []*Context) string {
 	// Footer-transparent contexts (configured commands) sit on top for key
 	// shadowing but never own the status line.
@@ -39,7 +39,7 @@ func (f footerWidget) render(stack []*Context) string {
 
 	var items []footerItem
 	switch {
-	case top == BaseCtx || top.CapturesText():
+	case top == BaseCtx || top.ownsKeys():
 		items = top.footerItems()
 	default:
 		if !top.binds("?") {
@@ -85,7 +85,7 @@ func baseItem(a Action) footerItem {
 // would overflow. Display preserves the original order; items are never
 // truncated mid-entry.
 func (f footerWidget) fitItems(items []footerItem, avail int) string {
-	sep := f.styles.FooterSep.Render(" • ")
+	sep := f.styles.FooterSep.Render(hintSep)
 	sepW := lip.Width(sep)
 
 	widths := make([]int, len(items))
@@ -137,7 +137,7 @@ func (f footerWidget) renderItems(items []footerItem) string {
 	for i, it := range items {
 		parts[i] = f.renderItem(it)
 	}
-	return strings.Join(parts, f.styles.FooterSep.Render(" • "))
+	return strings.Join(parts, f.styles.FooterSep.Render(hintSep))
 }
 
 func (f footerWidget) renderItem(it footerItem) string {

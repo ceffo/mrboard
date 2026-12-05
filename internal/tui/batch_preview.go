@@ -36,9 +36,11 @@ const (
 	batchPreviewLabelWidth = 44
 	batchPreviewRowIndent  = "  "
 	batchPreviewDetailPad  = "      "
-	batchPreviewHint       = "  ↑/↓ nav  space:include  ^a:all/none  ↵:apply  esc:back"
 	batchPreviewLegend     = "  ─ no change"
 )
+
+// batchPreviewHint is the screen's key-hint line.
+func batchPreviewHint() string { return renderHints(BatchPreviewCtx) }
 
 // previewMRRow is one row in the batch preview list. The focused MR (see
 // batchPreviewWidget) is always rows[0]: shown so the user can see what will
@@ -347,7 +349,7 @@ func (w *batchPreviewWidget) render() string {
 	// Every line is padded to the widest line any row can produce, measured over
 	// all rows rather than the visible window, so the overlay keeps one size.
 	title := fmt.Sprintf("Preview Changes (%d to write)", len(w.collectTargets()))
-	width := max(lip.Width(title), lip.Width(batchPreviewHint), lip.Width(batchPreviewLegend))
+	width := max(lip.Width(title), lip.Width(batchPreviewHint()), lip.Width(batchPreviewLegend))
 	rowLines := make([]string, len(w.rows))
 	for i := range w.rows {
 		rowLines[i] = w.renderRow(i)
@@ -381,7 +383,7 @@ func (w *batchPreviewWidget) render() string {
 	line("")
 	line(w.styles.PopupHint.Render(batchPreviewLegend))
 	line("")
-	sb.WriteString(padRight(w.styles.PopupHint.Render(batchPreviewHint), width))
+	sb.WriteString(padRight(w.styles.PopupHint.Render(batchPreviewHint()), width))
 
 	return w.styles.PopupBorder.Render(sb.String())
 }
