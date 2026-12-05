@@ -127,7 +127,7 @@ self_test() {
 
   # Every enumerated non-releasing type.
   expect_level 'build(deps): bump goreleaser' none
-  expect_level 'chore: update beads' none
+  expect_level 'chore: update tooling' none
   expect_level 'ci(release): pin the runner image' none
   expect_level 'docs: refresh stale docs' none
   expect_level 'merge: main into feat/x' none

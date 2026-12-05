@@ -70,3 +70,49 @@ just release-preview "feat(tui): add a column"
 ```
 
 See [adr/0011](adr/0011-auto-release-on-merge.md) for the full rationale.
+
+### Epics
+
+An epic's slices ship with `[skip release]` so a half-built feature does not release on its own.
+The epic's **last** PR drops `[skip release]` and takes the type of the highest bump among the
+epic's skipped PRs: `feat` if any of them was a `feat` (minor), else `fix` (patch). If that last PR
+is docs-only, its title still takes that type, so finishing the epic always publishes its release.
+
+## Pull requests
+
+A PR body has a **What changes for you locally** line (dev commands, ports, tools, local data,
+one-off steps; or "nothing"), a `Closes #n` line, and the `just release-preview` level and version
+for the title. `Check` (`.github/workflows/check.yml`) runs `just check-ci` on every PR, stacked
+ones included; run it locally to reproduce.
+
+## Running the app without real data
+
+`mrboard --demo` runs against an in-memory dataset and never reads the real config or reaches
+GitLab or Jira. For a headless TUI check, `agent-tui run scripts/demo-tui.sh [dataset]`. Datasets
+are the YAML files in `internal/adapters/demoadpt/fixture/`
+([adr/0006](adr/0006-demo-mode.md)); add a fixture when a check needs data the existing ones lack.
+`./bin/mrboard --demo <subcommand>` works for the CLI (`fetch`, `load`).
+
+## Review
+
+A change needs a careful review when it touches: the fetch path (`gitlabadpt` stages, `pkg/gitlab`
+queries and their batch sizes); GitLab writes (reviewers, approvers, notes, description, undraft);
+a persisted format (`state.yaml`, snapshot); a port interface in `internal/domain/service/*svc` or
+`internal/domain`; the config schema; reviewer-state, phase, attention or review-load derivation;
+or a wide refactor. Docs, tests-only changes, TUI copy and styles and small local refactors do not.
+
+Checklist, in priority order:
+
+1. Correctness of the derived review state (reviewer state machine, phase, attention, review size
+   and load) against [domain-model.md](domain-model.md) and the ADR section the change builds.
+2. Data safety: GitLab writes are deltas on live state; existing `state.yaml` and snapshot files
+   still load; no cache serves data its key no longer describes.
+3. Port contracts and `mrboard fetch` parity; partial results stay valid (MRs alongside errors).
+4. Architecture and layering: import rules, vendor naming, widget structure, keys and styles in
+   their one file.
+5. Tests prove the criteria and would fail on the old code.
+
+Severity: critical is a write that can drop a reviewer or approver, or a change that makes an
+existing state or snapshot file fail to load; high is a wrong reviewer state, phase or review size
+on the board, broken `fetch` parity, or a fetch that multiplies API calls per refresh; medium is a
+hard-rule violation with no user-visible effect, or an acceptance criterion with no test.

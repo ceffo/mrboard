@@ -307,5 +307,5 @@ DO NOT go for ad-hoc python commands whenever you feel so. If you need more tool
 
 ## Tracker
 
-Issues live in GitHub Issues; use `gh issue` to read and file them. `.beads/` is the retired beads
-tracker, kept for history only: never run `br` or `bv`, and never file new work there.
+Issues live in GitHub Issues; use `gh issue` to read and file them. The commands, labels and
+priorities are in [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md).
