@@ -84,7 +84,7 @@ func TestHelpKeys_ListsEveryReachableActionGroupedByCategory(t *testing.T) {
 	m := helpOpen(t)
 	screen := plainScreen(m)
 
-	for _, want := range []string{"Navigate", "Act", "View", "General", "open MR", "diff", "refresh"} {
+	for _, want := range []string{"Navigate", "Act", "View", "General", labelOpenMR, labelDiff, "refresh"} {
 		assert.Contains(t, screen, want)
 	}
 }
@@ -119,7 +119,7 @@ func TestHelpKeys_ShortTerminalWindowsTheListAroundTheCursor(t *testing.T) {
 // --- running a row ---
 
 func TestHelpKeys_EnterClosesHelpAndRunsTheHighlightedAction(t *testing.T) {
-	m := moveToRow(t, helpOpen(t), "open MR")
+	m := moveToRow(t, helpOpen(t), labelOpenMR)
 	desk := fakeDesktop(t)
 
 	m, cmd := pressAndRun(t, m, "enter")
@@ -130,7 +130,7 @@ func TestHelpKeys_EnterClosesHelpAndRunsTheHighlightedAction(t *testing.T) {
 }
 
 func TestHelpKeys_EnterRunsTheActionsOwnImplementation(t *testing.T) {
-	m := moveToRow(t, helpOpen(t), "diff")
+	m := moveToRow(t, helpOpen(t), labelDiff)
 
 	m, _ = pressAndRun(t, m, "enter")
 
@@ -175,7 +175,7 @@ func TestHelpKeys_RunsOverTheActionsMenuToo(t *testing.T) {
 	m := openMenu(t, menuModel(t, withTicketURL()))
 	m = tap(t, m, "?")
 	require.True(t, m.showHelp)
-	m = moveToRow(t, m, "open MR")
+	m = moveToRow(t, m, labelOpenMR)
 	desk := fakeDesktop(t)
 
 	m, cmd := pressAndRun(t, m, "enter")
@@ -201,12 +201,12 @@ func TestHelpKeys_SlashStartsAFilterThatCapturesText(t *testing.T) {
 func TestHelpKeys_FilterMatchesTheLabel(t *testing.T) {
 	m := tap(t, helpOpen(t), "/")
 
-	m = typeText(t, m, "diff")
+	m = typeText(t, m, labelDiff)
 
 	screen := plainScreen(m)
 	assert.Contains(t, screen, "/ diff")
-	assert.Contains(t, screen, "diff")
-	assert.NotContains(t, screen, "open MR")
+	assert.Contains(t, screen, labelDiff)
+	assert.NotContains(t, screen, labelOpenMR)
 	assert.NotContains(t, screen, "refresh")
 }
 
@@ -222,7 +222,7 @@ func TestHelpKeys_FilterMatchesTheKey(t *testing.T) {
 	m = typeText(t, m, ",")
 
 	assert.Contains(t, plainScreen(m), "settings", "the settings row carries the key ,")
-	assert.NotContains(t, plainScreen(m), "open MR")
+	assert.NotContains(t, plainScreen(m), labelOpenMR)
 }
 
 func TestHelpKeys_FilterIsCaseInsensitive(t *testing.T) {
@@ -230,7 +230,7 @@ func TestHelpKeys_FilterIsCaseInsensitive(t *testing.T) {
 
 	m = typeText(t, m, "OPEN mr")
 
-	assert.Contains(t, plainScreen(m), "open MR")
+	assert.Contains(t, plainScreen(m), labelOpenMR)
 }
 
 func TestHelpKeys_FilterTypesQuestionMarkAndQAndJAsText(t *testing.T) {
@@ -268,13 +268,13 @@ func TestHelpKeys_BackspaceEditsTheFilterAndEmptyBackspaceLeavesIt(t *testing.T)
 
 func TestHelpKeys_EscClearsTheFilterBeforeClosingHelp(t *testing.T) {
 	m := tap(t, helpOpen(t), "/")
-	m = typeText(t, m, "diff")
+	m = typeText(t, m, labelDiff)
 
 	m = tap(t, m, "esc")
 
 	assert.True(t, m.showHelp, "the first esc only clears the filter")
 	assert.Equal(t, HelpCtx, m.helpModal.context())
-	assert.Contains(t, plainScreen(m), "open MR", "the whole list is back")
+	assert.Contains(t, plainScreen(m), labelOpenMR, "the whole list is back")
 	assert.NotContains(t, plainScreen(m), "/ diff")
 
 	m = tap(t, m, "esc")
@@ -286,7 +286,7 @@ func TestHelpKeys_ArrowsAndEnterWorkWhileFiltering(t *testing.T) {
 	m := tap(t, helpOpen(t), "/")
 	m = typeText(t, m, "o")
 	desk := fakeDesktop(t)
-	m = moveToRow(t, m, "open MR")
+	m = moveToRow(t, m, labelOpenMR)
 
 	m, cmd := pressAndRun(t, m, "enter")
 	m, _ = settle(t, m, cmd)
@@ -309,14 +309,14 @@ func TestHelpKeys_EnterRunsTheFilteredRowNotTheOneItHadBefore(t *testing.T) {
 
 func TestHelpKeys_FilterIsForgottenWhenHelpIsReopened(t *testing.T) {
 	m := tap(t, helpOpen(t), "/")
-	m = typeText(t, m, "diff")
+	m = typeText(t, m, labelDiff)
 	m = tap(t, m, "esc")
 	m = tap(t, m, "esc")
 
 	m = tap(t, m, "?")
 
 	assert.Equal(t, HelpCtx, m.helpModal.context())
-	assert.Contains(t, plainScreen(m), "open MR")
+	assert.Contains(t, plainScreen(m), labelOpenMR)
 }
 
 func TestHelpKeys_SlashIsInertOnTheLegend(t *testing.T) {

@@ -61,7 +61,7 @@ func TestHelp_OpensOnTheKeysTabWithBothTabsNamed(t *testing.T) {
 
 	assert.Contains(t, screen, "Keys")
 	assert.Contains(t, screen, "Legend")
-	assert.Contains(t, screen, "open MR", "the Keys tab lists the board's actions")
+	assert.Contains(t, screen, labelOpenMR, "the Keys tab lists the board's actions")
 }
 
 func TestHelp_TabSwitchesToTheLegendAndShiftTabBack(t *testing.T) {
@@ -72,8 +72,8 @@ func TestHelp_TabSwitchesToTheLegendAndShiftTabBack(t *testing.T) {
 	m = tap(t, m, "shift+tab")
 	keys := plainScreen(m)
 
-	assert.NotContains(t, legend, "open MR", "the Legend tab replaces the key list")
-	assert.Contains(t, keys, "open MR")
+	assert.NotContains(t, legend, labelOpenMR, "the Legend tab replaces the key list")
+	assert.Contains(t, keys, labelOpenMR)
 }
 
 func TestHelp_TabsWrapAround(t *testing.T) {
@@ -82,11 +82,11 @@ func TestHelp_TabsWrapAround(t *testing.T) {
 	m = tap(t, m, "tab")
 	m = tap(t, m, "tab")
 
-	assert.Contains(t, plainScreen(m), "open MR", "tab from the last tab returns to the first")
+	assert.Contains(t, plainScreen(m), labelOpenMR, "tab from the last tab returns to the first")
 
 	m = tap(t, m, "shift+tab")
 
-	assert.NotContains(t, plainScreen(m), "open MR", "shift+tab from the first tab goes to the last")
+	assert.NotContains(t, plainScreen(m), labelOpenMR, "shift+tab from the first tab goes to the last")
 }
 
 func TestHelp_QuestionMarkAndEscCloseFromEveryTab(t *testing.T) {
@@ -113,7 +113,7 @@ func TestHelp_ReopensOnTheKeysTab(t *testing.T) {
 
 	m = tap(t, m, "?")
 
-	assert.Contains(t, plainScreen(m), "open MR")
+	assert.Contains(t, plainScreen(m), labelOpenMR)
 }
 
 func TestHelp_ShowsItsOwnKeysInTheFooterAndHint(t *testing.T) {

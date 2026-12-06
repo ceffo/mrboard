@@ -125,13 +125,14 @@ func TestRegistry_OpenedPanelsAreLinkedToTheirOpeners(t *testing.T) {
 	assert.Equal(t, map[string]string{
 		"detail":            "↵",
 		ctxLoad:             "L",
-		"diff":              "d",
+		labelDiff:           "d",
 		ctxSettings:         ",",
 		"reviewer-editor":   "a",
 		"reviewer-siblings": keyTab,
 		"reviewer-search":   "/",
 		"actions-menu":      keySpace,
 		labelHelp:           "?",
+		"help-legend":       "?",
 	}, linked)
 }
 
