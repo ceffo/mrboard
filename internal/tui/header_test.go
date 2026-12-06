@@ -135,11 +135,11 @@ func TestHeaderWidget_Render_FillsExactTerminalWidth(t *testing.T) {
 }
 
 func TestHeaderWidget_Render_NarrowDropsTitleBeforeFilters(t *testing.T) {
-	h := testHeader(48, 1)
+	h := testHeader(60, 1)
 	h.SetFilterState(26, headerFilterState{Mine: true, Sprint: true, Assignees: 7})
 
 	out := h.render()
-	require.Equal(t, 48, lip.Width(out))
+	require.Equal(t, 60, lip.Width(out))
 	stripped := plain(out)
 	assert.NotContains(t, stripped, "mrboard", "the app name is the first thing sacrificed to width")
 	assert.Contains(t, stripped, "me")

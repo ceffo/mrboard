@@ -33,24 +33,24 @@ without a Jira board) is still listed.
 | `←/h` | left | Navigate |
 | `→/l` | right | Navigate |
 | `↵` | details | Navigate |
+| `space` | actions | Act |
+| `tab` | toggle view | View |
+| `L` | review load | View |
+| `,` | settings | General |
 | `r` | refresh | Act |
 | `o` | open MR | Act |
 | `c` | copy URL | Act |
 | `a` | reviewers | Act |
 | `d` | diff | Act |
 | `s` | sort | View |
-| `tab` | toggle view | View |
 | `S` | sprint filter | View |
 | `n` | notify | Act |
-| `J` | open jira | Act |
-| `,` | settings | General |
+| `O` | open jira | Act |
 | `f` | filter | View |
 | `I` | filter by Jira ID | View |
 | `A` | filter by author | View |
 | `u` | update | Act |
-| `U` | undraft | Act |
-| `L` | review load | View |
-| `space` | actions | Act |
+| `menu` | undraft | Act |
 
 ## Review load (`load`)
 

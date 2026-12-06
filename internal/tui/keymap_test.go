@@ -66,14 +66,16 @@ func TestBindingsDefinedOnlyInKeys(t *testing.T) {
 // grouped nav collapses to one item, modal-only actions are excluded, and
 // items come out sorted by priority.
 func TestFooterItemsRespectPriorityAndGroups(t *testing.T) {
-	items := BoardCtx.footerItems()
-	require.NotEmpty(t, items, "board context has no footer items")
-	assert.False(t, items[0].key != "↑↓←→" || items[0].label != "move",
-		"first board footer item = %q %q, want grouped nav ↑↓←→ move", items[0].key, items[0].label)
+	items := LoadCtx.footerItems()
+	require.NotEmpty(t, items, "load context has no footer items")
+	assert.False(t, items[0].key != "↑↓" || items[0].label != "move",
+		"first load footer item = %q %q, want grouped nav ↑↓ move", items[0].key, items[0].label)
 	for _, it := range items {
-		assert.False(t, it.label == "up" || it.label == "down" || it.label == "left" || it.label == "right",
+		assert.False(t, it.label == "up" || it.label == labelDown,
 			"group member %q leaked into footer items", it.label)
-		assert.False(t, it.label == "settings" || it.label == "notify",
+	}
+	for _, it := range BoardCtx.footerItems() {
+		assert.False(t, it.label == labelNotify || it.label == "sort" || it.label == "open MR",
 			"modal-only action %q leaked into footer items", it.label)
 	}
 	for i := 1; i < len(items); i++ {

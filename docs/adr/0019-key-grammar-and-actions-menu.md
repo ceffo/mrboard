@@ -41,7 +41,9 @@ One rule decides what a key does, and every keymap context follows it.
 - **`q` only quits mrboard, behind a "Quit mrboard?" confirmation.** It is never a close or
   back key. `ctrl+c` quits at once from anywhere.
 - **Any action that writes outside mrboard always confirms**: GitLab, Teams and Homebrew
-  (self-update). One stray key must not make a public change.
+  (self-update). One stray key must not make a public change. An editor's own save (the
+  reviewer editor, the batch preview's apply) is that confirmation: the user has just
+  composed the change on that screen and `↵` commits it.
 - **The footer shows entry keys plus `space actions`.** Entry keys are the ones that open
   another screen. Keys acting on the selected MR live in the menu, so the status line
   never has to advertise them.
@@ -89,6 +91,13 @@ and in Review Load. It does nothing when no MR is selected, so the menu is never
   `esc`); a test enforces it.
 - **Navigation is not a row.** `↵` (details) is not listed: inside the menu `↵` already
   means "run the highlighted row".
+- **An action may have no direct key.** The menu dispatches by key, so a menu-only action
+  (undraft) is built with a *menu-only key*: a raw key named `menu:<label>`, which no
+  terminal sends. The action is still found by key, its handler is the one every action
+  has, an unavailable one still answers with its reason, and nothing can reach it from the
+  keyboard but the menu. The menu shows such a row with no key, and help and the generated
+  reference show `menu` in the key column. This keeps the single dispatch path rather than
+  adding a second one for rows without a key.
 
 ### Rollout
 
@@ -101,8 +110,18 @@ use, so it is applied separately from the menu that makes it discoverable.
 | #145 | Applies the grammar: `J` → `O`, undraft menu-only, opener-closes-panel, the footer rework, clearing keys in the header filter bar, and the registry tests that check the rules across every context. |
 | #146 | Tabbed help (Keys, Legend), with `↵` in the Keys tab running through the shared run path. |
 
-Until #145 lands the keymap still contains the keys the grammar retires (`J`, `U`). The
-menu lists them under their current keys.
+#145 applied the grammar. `J` became `O`, `U` was retired in favour of a menu-only
+undraft, and the footer, the header's clearing keys and the registry tests followed. The
+tests walk every registered context and check that:
+
+- every context but a root screen binds `esc`;
+- a context linked to its opener closes on that key, unless it captures text;
+- every action marked as writing outside mrboard opens a confirmation;
+- every Shift-letter key narrows or switches the board, or sits in a reviewed list of
+  exceptions with its reason: `O` (open ticket), `L` (the load view's way back), `G`
+  (diff bottom) and `T` (set team).
+
+Each rule is a function over contexts and is tested against a context that breaks it.
 
 ## Consequences
 
@@ -111,6 +130,6 @@ menu lists them under their current keys.
 - Adding an action to the menu is declarative. A new action on the selected MR appears in
   the menu, in the help and in the generated keybinding reference from one definition.
 - Dispatching by key keeps one implementation per action, at the price that a menu row
-  must have a key. An action without a direct key cannot be listed until it is given one,
-  which #145 has to settle for undraft when it removes the direct key the grammar retires.
+  must have a key. An action without a direct key gets a menu-only key, so undraft stays
+  listed and dispatched like every other row.
 - `q` is a single, predictable key. Closing a layer is always `esc` or the opener key.

@@ -92,6 +92,13 @@ type Action struct {
 	// Menu lists the action in the actions menu under that group; MenuNone
 	// (the zero value) keeps it out.
 	Menu MenuGroup
+	// Outward marks an action that writes outside mrboard (GitLab, Teams,
+	// Homebrew). The grammar requires it to ask before it does; a registry test
+	// proves each marked action opens a confirmation.
+	Outward bool
+	// menuOnly marks an action with no direct key: the actions menu is its only
+	// way in. See ActMenuOnly.
+	menuOnly bool
 
 	// unavailable is non-nil while the action is turned off; see Disable.
 	unavailable *Unavailable
@@ -102,6 +109,25 @@ func (a Action) InMenu(group MenuGroup) Action {
 	a.Menu = group
 	return a
 }
+
+// WritesOutside returns the action marked as writing outside mrboard.
+func (a Action) WritesOutside() Action {
+	a.Outward = true
+	return a
+}
+
+// MenuOnly reports whether the action has no direct key and is reachable from
+// the actions menu alone.
+func (a Action) MenuOnly() bool { return a.menuOnly }
+
+// menuOnlyKeyPrefix starts the raw key of a menu-only action. No terminal sends
+// a key with this name, so the action cannot be pressed, yet the menu still
+// runs it the way it runs every action: by dispatching its key.
+const menuOnlyKeyPrefix = "menu:"
+
+// menuOnlyHelpKey is how help and the generated reference show a menu-only
+// action's key column.
+const menuOnlyHelpKey = "menu"
 
 // UnavailableKind says why an action is turned off.
 type UnavailableKind int
@@ -164,6 +190,16 @@ func Act(helpKey, label string, pri Priority, cat Category, keys ...string) Acti
 	}
 }
 
+// ActMenuOnly builds an action that has no direct key and lives in the actions
+// menu under group: a rare action, or one that writes outside mrboard, that a
+// stray key press must never reach. Its raw key is the label behind
+// menuOnlyKeyPrefix, which only the menu can send.
+func ActMenuOnly(label string, group MenuGroup, cat Category) Action {
+	a := Act(menuOnlyHelpKey, label, PriorityModal, cat, menuOnlyKeyPrefix+label).InMenu(group)
+	a.menuOnly = true
+	return a
+}
+
 // footerGroup collapses several actions into one status-line item (e.g. four
 // arrow bindings into "↑↓←→ move"). The help modal still lists members
 // individually.
@@ -181,6 +217,8 @@ type Context struct {
 	title        string
 	capturesText bool // a focused text input consumes printable keys
 	modal        bool // a dialog answers to its own keys only
+	root         bool // the bottom screen: there is nothing to go back to
+	openedBy     *Action
 	actions      []*Action
 	groups       []footerGroup
 	// footerTransparent: see WithFooterTransparent.
@@ -203,6 +241,19 @@ func WithCapturesText() ContextOpt {
 // stack, and the footer shows just the dialog's own keys.
 func WithModal() ContextOpt {
 	return func(c *Context) { c.modal = true }
+}
+
+// WithRoot marks the context as a root screen (the always-on base, the board):
+// nothing sits below it, so it need not bind esc.
+func WithRoot() ContextOpt {
+	return func(c *Context) { c.root = true }
+}
+
+// WithOpenedBy links the context to the action that opens it. The grammar says
+// a panel closes with the key that opened it; the link lets a registry test
+// check that for every panel. It does not change dispatch.
+func WithOpenedBy(opener *Action) ContextOpt {
+	return func(c *Context) { c.openedBy = opener }
 }
 
 // WithFooterTransparent marks a context that adds key bindings to the stack
@@ -297,6 +348,13 @@ func (c *Context) Name() string { return c.name }
 
 // Title returns the display title used in the help modal header.
 func (c *Context) Title() string { return c.title }
+
+// Root reports whether the context is a root screen, with nothing to go back to.
+func (c *Context) Root() bool { return c.root }
+
+// OpenedBy returns the action that opens the context, or nil when none is
+// linked.
+func (c *Context) OpenedBy() *Action { return c.openedBy }
 
 // CapturesText reports whether a focused text input owns printable keys.
 func (c *Context) CapturesText() bool { return c.capturesText }
@@ -448,9 +506,13 @@ func menuRows(stack []*Context) []menuRow {
 				continue
 			}
 			off, _ := a.Unavailable()
+			displayKey := a.Help().Key
+			if a.menuOnly {
+				displayKey = "" // no direct key to teach: the row is the way in
+			}
 			perContext[i] = append(perContext[i], menuRow{
 				group:       a.Menu,
-				key:         a.Help().Key,
+				key:         displayKey,
 				rawKey:      a.Keys()[0],
 				label:       a.Help().Desc,
 				unavailable: off.Reason,

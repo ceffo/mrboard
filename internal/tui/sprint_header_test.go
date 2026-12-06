@@ -89,11 +89,11 @@ func TestHeaderWidget_Sprint_NarrowTruncatesNameAndKeepsWidth(t *testing.T) {
 	require.Equal(t, 120, fullW)
 
 	// Tight enough that the full name cannot fit, loose enough for a stub.
-	h := sprintHeader(72, headerFilterState{Mine: true, Sprint: true}, name, end)
+	h := sprintHeader(84, headerFilterState{Mine: true, Sprint: true}, name, end)
 	out := h.render()
 	stripped := plain(out)
 
-	assert.Equal(t, 72, lip.Width(out), "never wraps or overflows")
+	assert.Equal(t, 84, lip.Width(out), "never wraps or overflows")
 	assert.NotContains(t, stripped, name)
 	assert.Contains(t, stripped, "…")
 	assert.Contains(t, stripped, "3d left")
