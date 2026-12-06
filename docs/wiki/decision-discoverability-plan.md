@@ -25,3 +25,12 @@
   is the first tag containing its commit, so CI never commits to `main`.
 
 Related: [q only quits](decision-q-key-quits.md), [delivery workflow](workflow-delivery.md).
+
+## Progress
+
+- **2026-12-05**: #142 delivered as PR #149 (`docs/keybindings-reference.md` generated
+  from `AllContexts()`, guarded by `TestKeybindingReferenceIsUpToDate`).
+- **2026-12-05**: #141 delivered as PR #150. It records the entry format in ADR-0018
+  (`changes/*.yml`, version by first containing tag), so the key-grammar ADR from #144
+  takes the next free number. Building the changelog needs full history and tags; a
+  shallow clone misattributes entries.
