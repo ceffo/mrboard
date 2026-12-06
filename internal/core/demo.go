@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/ceffo/mrboard/internal/adapters/demoadpt"
@@ -21,6 +23,21 @@ func applyDemoSettings(cfg *config.AppConfig, s demoadpt.Settings) {
 	}
 	cfg.AutoAssignReviewers.Enabled = s.AutoAssignReviewers
 	cfg.Notifications.Teams.AnnounceApproverChanges = s.AnnounceApproverChanges
+}
+
+// demoNoJiraEnv names the environment switch that clears the demo's Jira board,
+// so the settings-missing paths (sprint filter, dimmed help rows) can be
+// exercised against the demo dataset.
+const demoNoJiraEnv = "MRBOARD_DEMO_NO_JIRA"
+
+// applyDemoEnv overlays the demo's environment switches onto the config. Each
+// switch clears one setting and nothing else; a value strconv.ParseBool reads as
+// false, or does not parse, leaves the setting in place.
+func applyDemoEnv(cfg *config.AppConfig) {
+	on, err := strconv.ParseBool(os.Getenv(demoNoJiraEnv))
+	if err == nil && on {
+		cfg.Jira.BoardID = 0
+	}
 }
 
 // NewDemo wires the application against the built-in demo dataset: no clients,
@@ -51,6 +68,7 @@ func NewDemo(_ context.Context, cfg *config.AppConfig, fixture string) (*Core, e
 		return nil, err
 	}
 	applyDemoSettings(cfg, adpt.Settings())
+	applyDemoEnv(cfg)
 
 	// One instance serves both ticket ports, as in New.
 	ticketAdpt := adpt.Tickets()

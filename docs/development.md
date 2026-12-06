@@ -120,6 +120,11 @@ are the YAML files in `internal/adapters/demoadpt/fixture/`
 ([adr/0006](adr/0006-demo-mode.md)); add a fixture when a check needs data the existing ones lack.
 `./bin/mrboard --demo <subcommand>` works for the CLI (`fetch`, `load`).
 
+`MRBOARD_DEMO_NO_JIRA=1` clears the demo's Jira board and nothing else, so the "unavailable because
+a setting is missing" paths (the `S` sprint filter, dimmed help rows with their reason) can be
+checked headless: `MRBOARD_DEMO_NO_JIRA=1 just demo-run`, or
+`agent-tui run env MRBOARD_DEMO_NO_JIRA=1 "$PWD/scripts/demo-tui.sh"`.
+
 ## Review
 
 A change needs a careful review when it touches: the fetch path (`gitlabadpt` stages, `pkg/gitlab`
