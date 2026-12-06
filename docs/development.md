@@ -9,6 +9,7 @@ Everything a contributor needs. The [README](../README.md) is for people *using*
 | [configuration.md](configuration.md) | Every config key, defaults, env vars, troubleshooting |
 | [theme-format.md](theme-format.md) | Writing a custom theme |
 | [keybindings.md](keybindings.md) | How bindings are declared and registered |
+| [keybindings-reference.md](keybindings-reference.md) | Every key per context, generated from the keymap (`just keybindings-docs`) |
 | [architecture.md](architecture.md) | Package boundaries, data flow, dependency rules |
 | [domain-model.md](domain-model.md) | Phase rules and the reviewer state machine |
 | [tui-conventions.md](tui-conventions.md) | TUI file structure and widget rules |
@@ -23,6 +24,7 @@ gates, test conventions, and the non-negotiable architecture rules.
 ```bash
 just check                    # fmt + lint + build + test + release-script self-test
 just generate                 # regenerate mocks from .mockery.yml
+just keybindings-docs         # regenerate docs/keybindings-reference.md after changing a key
 just demo-run                 # launch the board against the demo dataset
 just demo                     # re-record the GIF from the working tree
 just demo-release v0.13.0     # re-record it from a clean checkout of a tag

@@ -1,12 +1,19 @@
 # Keybinding & Help System
 
-Design for mrboard's keybinding registry, contextual footer, and `?` help modal.
-Replaces the legacy per-widget `KeyMap` structs and manual `footer.SetKeyMap` swaps.
+Design for mrboard's keybinding registry, contextual footer, popup hint lines and `?`
+help modal. Replaces the legacy per-widget `KeyMap` structs and manual
+`footer.SetKeyMap` swaps.
+
+**The list of keys is not written here.** [keybindings-reference.md](keybindings-reference.md)
+is generated from the registry, one table per context, and a test fails when it is stale
+(see [Generated reference](#generated-reference)). This page holds the design only, so it
+cannot drift from the keymap.
 
 ## Goals
 
 1. **Single source of truth** — an action and its key binding are defined in exactly
-   one place. Widgets, footer, and help modal all consume that one definition.
+   one place. Widgets, footer, popup hint lines, help modal and the generated reference
+   all consume that one definition.
 2. **Minimal, prioritized status line** — the footer never overflows: it shows
    `? help` plus as many bindings as fit (by priority), and the version is always
    visible, pinned to the right edge.
@@ -16,6 +23,8 @@ Replaces the legacy per-widget `KeyMap` structs and manual `footer.SetKeyMap` sw
    (panic) and in tests (`just check` fails).
 5. **Composable contexts** — what is active is a *stack* of contexts (base →
    board → detail → overlay), computed from model state, never synced imperatively.
+6. **Documented from the code** — the keybinding reference is generated from the
+   registry, never typed.
 
 ## Concepts
 
@@ -35,6 +44,8 @@ type Action struct {
   (`sort:repo·id↑`, `my view`/`team view`) is rendered as a header indicator
   instead — it is state, not help.
 - `Priority` decides footer inclusion order; `Category` decides modal grouping.
+- `Act(helpKey, label, priority, category, keys...)` builds one. `helpKey` is the display
+  form (`↑/k`); `keys` are the raw Bubble Tea key names it matches.
 
 ### Context
 
@@ -46,60 +57,76 @@ type BoardKeyMap struct {
     Detail, Refresh, Sort ... Action
 }
 
-var Board = NewContext("board", "Board", &DefaultBoardKeyMap)
+var BoardCtx = NewContext("board", "Board", &DefaultBoardKeyMap)
 ```
 
 `NewContext` uses reflection **once at init** to enumerate `Action` fields in
 declaration order. That enumeration drives everything downstream (footer order
-within a priority tier, modal rows, conflict check) — adding a field to the
-struct is the *only* step needed to register a new binding.
+within a priority tier, modal rows, conflict check, the generated reference) — adding a
+field to the struct is the *only* step needed to register a new binding. Every context
+built this way is added to the registry (`AllContexts()`).
 
-Contexts that own a focused text input (e.g. the reviewer-editor search field)
-are marked `capturesText`: all printable keys go to the input, so the base
-context's `?`/`q` are suppressed and the footer shows only the context's own
-escape hatches (`esc cancel • ↵ confirm`).
+A context carries options that say how it takes part in the stack:
+
+| Option | Meaning |
+|---|---|
+| `WithCapturesText()` | A focused text input owns printable keys, `?` and `q` included. Base-context actions are suppressed while it is on top, and the footer shows only the context's own keys. |
+| `WithModal()` | A dialog that answers to its own keys only. Base-context actions are suppressed while it is on top, and the footer shows only the dialog's own keys. |
+| `WithFooterTransparent()` | Adds bindings that shadow lower contexts without owning the status line: the footer renders the nearest context below it that does. |
+| `WithFooterGroup(key, label, members...)` | Collapses several actions into one footer item (e.g. four arrows into `↑↓←→ move`). The help modal still lists each member. |
 
 ### Context stack (derived, not pushed)
 
-The active stack is computed by one pure function on the model — there is no
-imperative push/pop and therefore no way for the footer to drift out of sync
-(the legacy design had 8 scattered `SetKeyMap` call sites; forgetting one was a
-recurring bug class):
+The active stack is computed by pure functions on the model — there is no imperative
+push/pop and therefore no way for the footer to drift out of sync (the legacy design had
+8 scattered `SetKeyMap` call sites; forgetting one was a recurring bug class). Two layers:
 
-```go
-// contextStack returns bottom→top: base is always present; the top context
-// wins on key shadowing and owns the footer/help content.
-func (m Model) contextStack() []*Context {
-    stack := []*Context{Base}             // ? help, q quit — always on
-    switch m.overlay.active() {
-    case overlayKindDiffView:       return append(stack, DiffView)
-    case overlayKindSettings:       return append(stack, SettingsCtx)
-    case overlayKindReviewerEditor: return append(stack, m.reviewerEditor.Context()) // covers siblings too
-    case overlayKindBatchPreview:   return append(stack, BatchPreview)
-    }
-    if m.showDetail {
-        return append(stack, Detail)
-    }
-    if m.loadOpen {
-        return append(stack, LoadCtx)          // review load view replaces the board
-    }
-    return append(stack, Board)
-}
-```
+- `baseStack()` is what the screen underneath is showing: `BaseCtx`, then at most one of
+  the diff view, settings, the reviewer editor (whichever mode it is in), the batch preview,
+  a confirmation dialog, the detail panel, the review load view, or the board.
+- `contextStack()` adds what sits above that: `HelpCtx` while the help modal is open and
+  `ConfirmCtx` while the quit confirmation is open.
 
-Widgets with internal modes (reviewer editor searching vs. list mode) expose
-`Context()` returning the context matching their current mode.
+The top context wins on key shadowing and owns the footer and the help content. Widgets
+with internal modes expose `Context()`, returning the context matching their current
+mode. The reviewer editor has three: the reviewer list, its sibling panel and its search
+field.
 
 **Shadowing rule:** a key bound in a higher context wins over the same key
-lower in the stack (diff view's `d` = close shadows board's `d` = diff). This
+lower in the stack (the diff view's `d` closes it, though the board's `d` opens it). This
 is legal and intentional. *Within* one context a duplicate key is always a bug.
 
 ### Dispatch
 
 Widgets keep their existing `key.Matches` switches — but they match against the
 `Action`s of the shared context definitions, never against locally re-declared
-bindings. `key.NewBinding` may only be called inside `keys.go` context
-definitions; a lint-style test enforces this (grep-test over the package).
+bindings. `key.NewBinding` and `Act` may only be called inside `keys.go` (plus the
+constructor itself in `keymap.go`); `TestBindingsDefinedOnlyInKeys` enforces it over the
+package.
+
+Actions several contexts share (open MR, diff, copy URL, the author and Jira ID filters)
+are declared once in `keys.go` and assigned into each keymap, so their keys cannot drift
+between screens.
+
+### Quit and confirmation
+
+`q` only ever quits mrboard, and only after a "Quit mrboard?" confirmation. It is never a
+close or back key: panels close with their own key or `esc`. `ctrl+c` quits at once from
+anywhere, under the help modal and the confirmation included.
+
+The confirmation is the shared yes/no dialog (`ConfirmCtx`, built with `WithModal()`). It
+answers to its two keys alone, so `q` and `?` do nothing while it is open. The model
+routes those keys itself and shows the dialog above whatever else is open, leaving the
+overlay underneath untouched.
+
+### Popup hint lines
+
+A popup's own hint line is rendered from its context, never typed: `renderHints(ctx)`
+lists every enabled action of the context as `key label`, in declaration order, joined
+with the footer's separator. Unlike the footer it keeps modal-only actions, because a
+popup should list every key it answers to. Settings, the batch preview and the reviewer
+editor (all three of its modes) draw their hint lines this way, so rebinding a key
+changes the hint with it.
 
 ### Configured commands (external launcher)
 
@@ -119,47 +146,57 @@ maps a matched `Action` straight back to the `config.Command` it was built
 from (recorded at construction time), so dispatch never re-derives that
 correspondence from a shared slice index.
 
-The resulting context is pushed only in the `[Base, Board]` stack —
-`[Base, Board, Commands]` — never in Detail or an overlay. Sitting above
+The resulting context is pushed only on top of the board — `[Base, Board, Commands]` —
+never in Detail, the review load view or an overlay. Sitting above
 `Board` means a configured key colliding with a board default (e.g. `r`)
 shadows it via the ordinary shadowing rule, with no override logic of its own.
 The context is built with `WithFooterTransparent()`: it shadows keys but never
 owns the status line, so the footer renders `Board`'s hints (`footerStack` in
 `footer.go` drops transparent contexts from the top before choosing).
 Every configured command is `PriorityModal` (footer never shows it,
-regardless of count) and `CategoryAct` (grouped with `refresh`/`open
-MR`/`reviewers`/`diff` in the `?` help modal).
+regardless of count) and `CategoryAct` (grouped with the board's other acts in the `?`
+help modal).
 
 A duplicate key across two configured commands is rejected by `internal/config`
 at load time (mrboard refuses to start) — distinct from `NewContext`'s
 init-time panic, which is reserved for bugs in `keys.go` itself, not user
 config mistakes.
 
+Because the set is only known at runtime, this context is **not** in the registry and so
+not in the generated reference. [configuration.md](configuration.md#external-commands) documents the keys a
+user can configure.
+
 ### Review load view (`LoadCtx`)
 
-`L` (board action `Load`, view category) opens the review load view; the context stack then
-carries `LoadCtx` instead of `Board` (see `contextStack` above). `LoadCtx` is
-`NewContext("load", "Review load", &DefaultLoadKeyMap, ...)` in `keys.go`
-(`docs/adr/0015-review-load-view.md`, "TUI display mode"). Selection moves over MR lines only.
+The review load view replaces the board in the stack while it is open
+(`docs/adr/0015-review-load-view.md`, "TUI display mode"). Selection moves over MR lines
+only. Open, copy URL, diff, refresh, point of view and the author and Jira ID filters
+reuse the board's shared `Action` values, so they behave as on the board. Its close key
+is the one that opens it, and `esc` also goes back to the board.
 
-| Key | Action | Priority |
-|---|---|---|
-| `↑/k`, `↓/j` | Move over MR lines (footer group `↑↓ move`) | core |
-| `↵` | Details of the selected MR | core |
-| `g` | Toggle grouping: person ↔ jira | core |
-| `s` | Cycle sort: person → jira → size | core |
-| `R` | Toggle remaining only | common |
-| `o`, `c`, `d` | Open MR, copy URL, diff of the selected MR (the board's shared actions) | common / modal / common |
-| `r` | Refresh | as on the board |
-| `tab` | Toggle My View, narrowing the load as any header filter | as on the board |
-| `L/esc` | Back to the board | core |
+## Generated reference
 
-Group, sort and remaining-only are saved in `state.yaml`. `Open`, `CopyURL` and `Diff` reuse the board's shared `Action` values, so their keys cannot drift.
+[keybindings-reference.md](keybindings-reference.md) is produced by
+`keybindingReference` (`internal/tui/keymap_reference.go`) from `AllContexts()`: one table
+per registered context, in registration order, with each action's display key, label and
+category. It lists every action, enabled or not, because it documents the keymap rather
+than one session's configuration.
+
+| Command | What it does |
+|---|---|
+| `just keybindings-docs` | Rewrites the reference from the registry. Run it after changing any binding in `keys.go`, and commit the result. |
+| `just test` / `just check` | Run `TestKeybindingReferenceIsUpToDate`, which fails with a "run `just keybindings-docs`" message when the committed file differs from the registry. |
+
+Never edit the reference by hand: the next regeneration discards the edit. Do not
+re-type key lists in other docs either; link to the reference. Prose that explains a
+rule about one key is fine, since the key is not what it documents.
 
 ## Footer (status line)
 
+Illustrative shape; the real items come from the top context's priorities:
+
 ```
- ? help • ↑↓←→ move • ↵ details • r refresh • s sort • q quit          v0.7.2
+ ? help • ↑↓←→ move • ↵ details • r refresh • q quit          v0.7.2
 ```
 
 Render algorithm, given terminal width `W`:
@@ -170,8 +207,12 @@ Render algorithm, given terminal width `W`:
    then remaining Base actions (`q quit`).
 4. Append each `key label` item if it fits *entirely* in the remaining width;
    stop at the first item that doesn't fit (no mid-item truncation).
-5. Arrow-pair compression: Up/Down/Left/Right collapse to one `↑↓←→ move` item
-   when all four are present (declared via a `Merge` group on the context).
+5. A footer group collapses its members into one item (e.g. the four arrows into
+   `↑↓←→ move`).
+
+When the top context owns every key (a text input or a dialog), the footer shows only that
+context's own items: the base `? help` and `q quit` are unreachable there, so they are not
+advertised. Disabled actions never appear in the footer.
 
 Narrow terminal degradation is therefore automatic and deterministic:
 
@@ -182,33 +223,15 @@ Narrow terminal degradation is therefore automatic and deterministic:
 ## Help modal
 
 `?` toggles; `esc` or `?` closes. Rendered as a top layer above whatever is
-open (board, detail, or any overlay). Content = top context + visible Base
-actions, grouped by `Category` into aligned columns; keys right-aligned in the
-accent color, labels in muted foreground. Sized to content, capped at ~70% of
-the terminal, centered.
-
-```
-        ╭─ Help · Board ──────────────────╮
-        │                                 │
-        │  Navigate         Act           │
-        │  ↑/k   up         r  refresh    │
-        │  ↓/j   down       o  open MR    │
-        │  ←/h   left       a  reviewers  │
-        │  →/l   right      d  diff       │
-        │  ↵     details                  │
-        │                   n  notify     │
-        │  View             J  jira       │
-        │  tab   toggle                   │
-        │  s     sort       General       │
-        │  S     sprint     ,  settings   │
-        │                   q  quit       │
-        │                                 │
-        ╰─ ? · esc close ─────────────────╯
-```
+open (board, detail, or any overlay). Content = the stack's reachable actions, top
+context first, grouped by `Category` into aligned columns; keys right-aligned in the
+accent color, labels in muted foreground. An action is left out when a higher context
+binds one of its keys (shadowing) or when the top context owns every key. Disabled actions
+are left out. Sized to content, capped at ~70% of the terminal, centered.
 
 The modal is a self-contained widget (`help_modal.go`) with its own
 `Init/Update/View`, styled exclusively from `styles.go` (`Help*` styles).
-While open it owns key input (any key other than close is ignored).
+While open it owns key input (any key other than close is ignored; `ctrl+c` still quits).
 
 ## Conflict detection
 
@@ -264,11 +287,15 @@ belongs to.
 
 | File | Role |
 |---|---|
-| `internal/tui/keymap.go` | `Action`, `Category`, `Priority`, `Context`, `NewContext` (reflection + conflict panic), `NewDynamicContext` (slice-based, for configured commands), registry |
-| `internal/tui/keys.go` | **Only** place where `key.NewBinding` appears: all context definitions, plus `CustomCommands`/`BuildCustomCommands` |
+| `internal/tui/keymap.go` | `Action`, `Category`, `Priority`, `Context`, `NewContext` (reflection + conflict panic), `NewDynamicContext` (slice-based, for configured commands), the registry, `renderHints` |
+| `internal/tui/keys.go` | **Only** place where `key.NewBinding` and `Act` appear: all context definitions, plus `CustomCommands`/`BuildCustomCommands` |
+| `internal/tui/keymap_reference.go` | Renders the registry as the keybinding reference |
 | `internal/tui/footer.go` | Priority-fill renderer; version pinned right |
 | `internal/tui/help_modal.go` | `?` modal widget |
+| `internal/tui/quit_confirm.go` | The "Quit mrboard?" dialog |
 | `internal/tui/keymap_test.go` | conflict test + single-definition-site test |
+| `internal/tui/keymap_reference_test.go` | reference renderer tests + the stale-reference check |
+| `docs/keybindings-reference.md` | Generated by `just keybindings-docs`; never edited by hand |
 
 ## Legacy → new mapping
 
