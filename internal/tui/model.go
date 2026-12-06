@@ -5,14 +5,12 @@ import (
 	"fmt"
 	"log/slog"
 	"os/exec"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	lip "charm.land/lipgloss/v2"
-	"github.com/atotto/clipboard"
 
 	"github.com/ceffo/toast"
 
@@ -428,13 +426,9 @@ func New(
 	// enablement changes are visible to dispatch, footer, and help modal
 	// alike. Enablement is set both ways to stay deterministic across tests.
 	keys := &DefaultBoardKeyMap
-	keys.ToggleView.SetEnabled(cfg.CurrentUser != "")
-	keys.Notify.SetEnabled(notifier != nil)
-	keys.Sprint.SetEnabled(cfg.Jira.BoardID != 0)
-	keys.OpenTicket.SetEnabled(false) // enabled dynamically when focused MR has a ticket ID
-	keys.Load.SetEnabled(cfg.Jira.BoardID != 0 && ticketEnricher != nil)
 	loadKeys := &DefaultLoadKeyMap
-	loadKeys.ToggleView.SetEnabled(cfg.CurrentUser != "")
+	applyConfigAvailability(keys, loadKeys, cfg, notifier, ticketEnricher)
+	settleTicketKey(&keys.OpenTicket, cfg.Jira.InstanceURL, nil, "") // refined per focused MR by updateTicketKey
 
 	sf := sortFieldFromState(st.SortField)
 
@@ -928,6 +922,13 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if !captures && !shadowed && DefaultBaseKeyMap.Help.Match(msg) {
 		m.showHelp = true
 		return m, nil
+	}
+
+	// A key whose action is turned off explains why instead of doing nothing.
+	// This is the one place it is handled; widgets never see such a key as
+	// a silent no-op.
+	if a, why, off := unavailableAction(stack, msg.String()); off {
+		return m, m.toast(toast.InfoAlert, unavailableText(a, why))
 	}
 
 	if m.state != stateBoard {
@@ -1543,8 +1544,11 @@ func (m *Model) updateTicketKey() {
 	if mr != nil {
 		m.selected = mr.Key()
 	}
-	enabled := m.ticketBaseURL != "" && mr != nil && m.keyMatcher.ExtractFromTitle(mr.Title) != ""
-	m.keys.OpenTicket.SetEnabled(enabled)
+	ticketID := ""
+	if mr != nil {
+		ticketID = m.keyMatcher.ExtractFromTitle(mr.Title)
+	}
+	settleTicketKey(&m.keys.OpenTicket, m.ticketBaseURL, mr, ticketID)
 }
 
 // View renders the full screen. Only the root model sets AltScreen.
@@ -2449,7 +2453,7 @@ func hasReviewerSourceMR(mrs []domain.MergeRequest) bool {
 // over SSH, where the native one would be the remote host's.
 func copyURLCmd(url string) tea.Cmd {
 	native := func() tea.Msg {
-		if err := clipboard.WriteAll(url); err != nil {
+		if err := desktop.WriteClipboard(url); err != nil {
 			slog.Warn("native clipboard write failed", "err", err)
 		}
 		return nil
@@ -2459,14 +2463,8 @@ func copyURLCmd(url string) tea.Cmd {
 
 func openBrowser(url string) tea.Cmd {
 	return func() tea.Msg {
-		var cmd *exec.Cmd
-		if runtime.GOOS == "darwin" {
-			cmd = exec.Command("open", url)
-		} else {
-			cmd = exec.Command("xdg-open", url)
-		}
-		if err := cmd.Start(); err != nil {
-			return nil
+		if err := desktop.OpenURL(url); err != nil {
+			slog.Warn("open in browser failed", "url", url, "err", err)
 		}
 		return nil
 	}

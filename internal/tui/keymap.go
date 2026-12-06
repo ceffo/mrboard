@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -58,6 +59,53 @@ type Action struct {
 	key.Binding
 	Priority Priority
 	Category Category
+
+	// unavailable is non-nil while the action is turned off; see Disable.
+	unavailable *Unavailable
+}
+
+// UnavailableKind says why an action is turned off.
+type UnavailableKind int
+
+// Kinds of unavailability.
+const (
+	// UnavailableByConfig: a setting is missing; Reason names it.
+	UnavailableByConfig UnavailableKind = iota + 1
+	// UnavailableRightNow: the current state (e.g. the selected MR) rules the
+	// action out; Reason says what.
+	UnavailableRightNow
+)
+
+// Unavailable is the recorded reason an action is turned off.
+type Unavailable struct {
+	Kind   UnavailableKind
+	Reason string
+}
+
+// Disable turns the action off, recording why. It is the only way to turn an
+// action off: a disabled action never matches a key, never appears in the
+// footer, and is listed dimmed with its reason in help. Panics on an empty
+// reason, since an action that vanishes without explanation is a bug.
+func (a *Action) Disable(kind UnavailableKind, reason string) {
+	if reason == "" {
+		panic(fmt.Sprintf("keymap: action %q disabled without a reason", a.Help().Desc))
+	}
+	a.unavailable = &Unavailable{Kind: kind, Reason: reason}
+	a.SetEnabled(false)
+}
+
+// Enable turns the action back on and forgets any recorded reason.
+func (a *Action) Enable() {
+	a.unavailable = nil
+	a.SetEnabled(true)
+}
+
+// Unavailable reports why the action is turned off, and whether it is.
+func (a Action) Unavailable() (Unavailable, bool) {
+	if a.unavailable == nil {
+		return Unavailable{}, false
+	}
+	return *a.unavailable, true
 }
 
 // Match reports whether the pressed key triggers this action.
@@ -304,10 +352,39 @@ func renderHints(ctx *Context) string {
 	return "  " + strings.Join(parts, hintSep)
 }
 
-// helpEntry is one key/label row of the help modal.
+// unavailableAction returns the turned-off action that rawKey would have
+// triggered in stack (bottom → top), with the reason it is off. It follows the
+// same precedence as dispatch: the highest context claiming the key decides,
+// so a key a higher context handles is never reported, and nothing below a
+// context that owns all key input is considered.
+func unavailableAction(stack []*Context, rawKey string) (*Action, Unavailable, bool) {
+	for i := len(stack) - 1; i >= 0; i-- {
+		ctx := stack[i]
+		if i < len(stack)-1 && stack[len(stack)-1].ownsKeys() {
+			break
+		}
+		if !ctx.binds(rawKey) {
+			continue
+		}
+		for _, a := range ctx.actions {
+			if !slices.Contains(a.Keys(), rawKey) {
+				continue
+			}
+			if off, isOff := a.Unavailable(); isOff {
+				return a, off, true
+			}
+			return nil, Unavailable{}, false
+		}
+	}
+	return nil, Unavailable{}, false
+}
+
+// helpEntry is one key/label row of the help modal. unavailable is the reason
+// the action is turned off, empty while it is available.
 type helpEntry struct {
-	key   string
-	label string
+	key         string
+	label       string
+	unavailable string
 }
 
 // helpSection is one category column of the help modal.
@@ -328,7 +405,8 @@ func helpSections(stack []*Context) []helpSection {
 			break // text input on top: lower contexts are unreachable
 		}
 		for _, a := range ctx.actions {
-			if !a.Enabled() {
+			off, isOff := a.Unavailable()
+			if !isOff && !a.Enabled() {
 				continue
 			}
 			shadowed := false
@@ -341,7 +419,8 @@ func helpSections(stack []*Context) []helpSection {
 			if shadowed {
 				continue
 			}
-			byCat[a.Category] = append(byCat[a.Category], helpEntry{key: a.Help().Key, label: a.Help().Desc})
+			byCat[a.Category] = append(byCat[a.Category],
+				helpEntry{key: a.Help().Key, label: a.Help().Desc, unavailable: off.Reason})
 		}
 		for k := range ctx.byKey {
 			claimed[k] = true

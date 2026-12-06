@@ -66,6 +66,10 @@ func (h helpModalWidget) renderSection(s helpSection) string {
 	b.WriteString(h.styles.HelpSection.Render(s.title))
 	for _, e := range s.entries {
 		pad := strings.Repeat(" ", keyW-lip.Width(e.key))
+		if e.unavailable != "" {
+			b.WriteString("\n" + h.styles.HelpUnavailable.Render(e.key+pad+"  "+e.label+" · "+e.unavailable))
+			continue
+		}
 		b.WriteString("\n" + h.styles.HelpKey.Render(e.key) + pad + "  " + h.styles.HelpLabel.Render(e.label))
 	}
 	return b.String()
