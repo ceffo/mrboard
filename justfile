@@ -4,8 +4,18 @@
 _default:
   @just --choose 
 
+# generates the changelog the binary embeds (git-ignored), from the entry files in changes/
+# built beside the target and moved into place, so a failed run never leaves a half-written bundle
+# run by `build` and by goreleaser's before hook
+changelog-bundle:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  out=internal/adapters/changelogbundle/bundle/changelog.json
+  go run ./cmd/changelog --format json > "$out.tmp"
+  mv "$out.tmp" "$out"
+
 # builds the cli binary and puts it in the bin directory
-build:
+build: changelog-bundle
   go build -ldflags "-X github.com/ceffo/mrboard/internal/cmd/mrboard.Version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o ./bin/mrboard ./cmd/mrboard/...
 
 # runs unit tests for the project

@@ -57,7 +57,9 @@ func (s *YAMLStore) Load() (domain.AppState, error) {
 	data, err := os.ReadFile(filepath.Clean(s.path))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return domain.DefaultAppState(), nil
+			fresh := domain.DefaultAppState()
+			fresh.Fresh = true
+			return fresh, nil
 		}
 		return domain.DefaultAppState(), fmt.Errorf("statestore: read %q: %w", s.path, err)
 	}

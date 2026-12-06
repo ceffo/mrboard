@@ -3,6 +3,8 @@ version: 2
 before:
   hooks:
     - go mod tidy
+    # the changelog the binary embeds; the tag is checked out with full history
+    - just changelog-bundle
 
 builds:
   - id: mrboard

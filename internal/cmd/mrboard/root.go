@@ -10,6 +10,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 
+	"github.com/ceffo/mrboard/internal/adapters/changelogbundle"
 	"github.com/ceffo/mrboard/internal/config"
 	"github.com/ceffo/mrboard/internal/core"
 	ilog "github.com/ceffo/mrboard/internal/log"
@@ -108,10 +109,16 @@ func buildRootCmd() *cobra.Command {
 			if updated {
 				return nil
 			}
+			releases, err := changelogbundle.Load()
+			if err != nil {
+				// The changelog is a nicety: a build that cannot read its own still runs.
+				c.Logger.Warn("changelog bundle unreadable; What's new will be empty", "err", err)
+			}
 			opts := tui.Options{
 				ThemeOverride:    themeOverride,
 				ModeOverride:     modeOverride,
 				PrecheckedUpdate: &info,
+				Changelog:        releases,
 			}
 			return execBoard(cmd.Context(), c, Version, opts, cmd.OutOrStdout())
 		},

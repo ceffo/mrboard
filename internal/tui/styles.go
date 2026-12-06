@@ -37,6 +37,7 @@ type Styles struct {
 	FooterSep                   lip.Style
 	FooterVersion               lip.Style
 	FooterUpdateBadge           lip.Style
+	FooterNewsBadge             lip.Style // the ✦ after the version while the changelog has unseen entries
 	HelpTitle                   lip.Style
 	HelpSection                 lip.Style
 	HelpKey                     lip.Style
@@ -44,6 +45,12 @@ type Styles struct {
 	HelpUnavailable             lip.Style
 	HelpTab                     lip.Style // an inactive tab name in the help's tab bar
 	HelpTabActive               lip.Style // the selected tab name in the help's tab bar
+	NewsTagAdded                lip.Style // the NEW tag of a What's new entry
+	NewsTagChanged              lip.Style // the CHANGED tag
+	NewsTagFixed                lip.Style // the FIX tag
+	NewsTagFaster               lip.Style // the FASTER tag
+	NewsTagRemoved              lip.Style // the REMOVED tag
+	NewsMarker                  lip.Style // the ✦ on an unseen release and on the keys it introduces
 	Header                      lip.Style
 	HeaderStats                 lip.Style
 	HeaderTitle                 lip.Style
@@ -140,6 +147,8 @@ func NewStyles(th theme.Theme[ColorKey], isDark bool) Styles {
 			Foreground(c(FgLow)),
 		FooterUpdateBadge: lip.NewStyle().
 			Foreground(c(Danger)).Bold(true),
+		FooterNewsBadge: lip.NewStyle().
+			Foreground(c(Accent)).Bold(true),
 		HelpTitle:   lip.NewStyle().Bold(true).Foreground(c(Accent)),
 		HelpSection: lip.NewStyle().Bold(true).Foreground(c(FgMedium)),
 		HelpKey:     lip.NewStyle().Foreground(c(Accent)),
@@ -148,6 +157,12 @@ func NewStyles(th theme.Theme[ColorKey], isDark bool) Styles {
 		HelpUnavailable: lip.NewStyle().Foreground(c(FgLow)),
 		HelpTab:         lip.NewStyle().Foreground(c(FgMedium)).Padding(0, 1),
 		HelpTabActive:   lip.NewStyle().Foreground(c(Accent)).Bold(true).Underline(true).Padding(0, 1),
+		NewsTagAdded:    lip.NewStyle().Foreground(c(Success)).Bold(true),
+		NewsTagChanged:  lip.NewStyle().Foreground(c(Warning)).Bold(true),
+		NewsTagFixed:    lip.NewStyle().Foreground(c(Info)).Bold(true),
+		NewsTagFaster:   lip.NewStyle().Foreground(c(Accent)).Bold(true),
+		NewsTagRemoved:  lip.NewStyle().Foreground(c(Danger)).Bold(true),
+		NewsMarker:      lip.NewStyle().Foreground(c(Accent)).Bold(true),
 		ColumnHeader:    lip.NewStyle().Bold(true).Padding(0, 1),
 		ColumnBorder: lip.NewStyle().
 			Border(lip.RoundedBorder()).BorderForeground(c(Border)),

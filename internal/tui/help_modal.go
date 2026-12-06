@@ -15,6 +15,7 @@ type helpTab int
 const (
 	helpTabKeys   helpTab = iota // every key reachable from the current screen
 	helpTabLegend                // what the board's glyphs, colours and header segments mean
+	helpTabNews                  // what changed in each release
 	helpTabCount
 )
 
@@ -24,6 +25,8 @@ func (t helpTab) String() string {
 		return "Keys"
 	case helpTabLegend:
 		return "Legend"
+	case helpTabNews:
+		return "What's new"
 	default:
 		return "Other"
 	}
@@ -58,10 +61,11 @@ type helpModalWidget struct {
 	iconResolver IssueTypeIconResolver // resolves the card's issue-type icons for the legend
 	width        int                   // terminal width, used to cap the card size
 	height       int
+	news         newsFeed // the changelog: the What's new tab, and the keys it marks on the Keys tab
 
 	tab       helpTab
 	cursor    int    // Keys: index among the rows the filter leaves
-	scroll    int    // Legend: first visible line
+	scroll    int    // Legend and What's new: first visible line
 	filter    string // Keys: the filter text
 	filtering bool   // Keys: the filter input has focus
 }
@@ -73,13 +77,19 @@ func newHelpModalWidget(styles Styles, iconResolver IssueTypeIconResolver) helpM
 // SetStyles updates the modal's style set.
 func (h *helpModalWidget) SetStyles(s Styles) { h.styles = s }
 
+// SetNews hands the widget the changelog it shows.
+func (h *helpModalWidget) SetNews(f newsFeed) { h.news = f }
+
 // SetSize records the terminal size used to cap the card dimensions.
 func (h *helpModalWidget) SetSize(w, ht int) { h.width, h.height = w, ht }
 
-// opened returns the widget as it is when the help is opened: on the Keys tab,
-// at the top, with no filter.
+// opened returns the widget as it is when the help is opened: at the top, with
+// no filter, on the Keys tab, or on What's new while it has unread entries.
 func (h helpModalWidget) opened() helpModalWidget {
 	h.tab, h.cursor, h.scroll, h.filter, h.filtering = helpTabKeys, 0, 0, "", false
+	if h.news.hasUnseen() {
+		h.tab = helpTabNews
+	}
 	return h
 }
 
@@ -89,6 +99,8 @@ func (h helpModalWidget) context() *Context {
 	switch {
 	case h.tab == helpTabLegend:
 		return HelpLegendCtx
+	case h.tab == helpTabNews:
+		return HelpNewsCtx
 	case h.filtering:
 		return HelpFilterCtx
 	default:
@@ -114,7 +126,9 @@ func (h helpModalWidget) Update(msg tea.Msg, stack []*Context) (helpModalWidget,
 	}
 	switch {
 	case h.tab == helpTabLegend:
-		return h.updateLegend(kMsg)
+		return h.updateScrolling(kMsg, DefaultHelpLegendKeyMap, len(h.legendLines()))
+	case h.tab == helpTabNews:
+		return h.updateScrolling(kMsg, DefaultHelpNewsKeyMap, len(h.newsLines()))
 	case h.filtering:
 		return h.updateFilter(kMsg, stack)
 	default:
@@ -176,9 +190,11 @@ func (h helpModalWidget) updateFilter(kMsg tea.KeyPressMsg, stack []*Context) (h
 	return h, nil
 }
 
-func (h helpModalWidget) updateLegend(kMsg tea.KeyPressMsg) (helpModalWidget, tea.Cmd) {
-	keys := DefaultHelpLegendKeyMap
-	last := max(len(h.legendLines())-h.bodyRows(), 0)
+// updateScrolling handles a key press on a tab that only scrolls its lines.
+func (h helpModalWidget) updateScrolling(
+	kMsg tea.KeyPressMsg, keys HelpLegendKeyMap, lines int,
+) (helpModalWidget, tea.Cmd) {
+	last := max(lines-h.bodyRows(), 0)
 	switch {
 	case keys.Close.Match(kMsg):
 		return h, closeHelpCmd
@@ -276,6 +292,8 @@ func (h helpModalWidget) render(stack []*Context) string {
 		b.WriteString(strings.Join(h.keysBody(stack), "\n"))
 	case helpTabLegend:
 		b.WriteString(strings.Join(h.legendBody(), "\n"))
+	case helpTabNews:
+		b.WriteString(strings.Join(h.newsBody(), "\n"))
 	case helpTabCount:
 	}
 	b.WriteString("\n\n")
@@ -326,6 +344,7 @@ func (h helpModalWidget) keysBody(stack []*Context) []string {
 		}
 	}
 
+	newKeys := h.news.newKeys
 	var lines []string
 	cursorLine, idx := 0, 0
 	for i, s := range sections {
@@ -337,7 +356,7 @@ func (h helpModalWidget) keysBody(stack []*Context) []string {
 			if idx == h.cursor {
 				cursorLine = len(lines)
 			}
-			lines = append(lines, h.renderRow(e, keyW, idx == h.cursor))
+			lines = append(lines, h.renderRow(e, keyW, idx == h.cursor, introducedBy(e, newKeys)))
 			idx++
 		}
 	}
@@ -347,8 +366,9 @@ func (h helpModalWidget) keysBody(stack []*Context) []string {
 }
 
 // renderRow draws one key row: the highlighted one marked, a turned-off action
-// dimmed with the reason it is off.
-func (h helpModalWidget) renderRow(e helpEntry, keyW int, selected bool) string {
+// dimmed with the reason it is off, a key an unread entry introduces flagged
+// with the news mark.
+func (h helpModalWidget) renderRow(e helpEntry, keyW int, selected, isNew bool) string {
 	marker := "  "
 	if selected {
 		marker = "▸ "
@@ -357,17 +377,22 @@ func (h helpModalWidget) renderRow(e helpEntry, keyW int, selected bool) string 
 	if e.unavailable != "" {
 		label += " · " + e.unavailable
 	}
+	flag := ""
+	if isNew {
+		flag = " " + newsMark
+	}
 	if limit := h.maxRowWidth(); limit > 0 {
-		label = truncateWidth(label, max(limit-lip.Width(marker)-keyW-lip.Width(helpKeyGap), 1))
+		label = truncateWidth(label, max(limit-lip.Width(marker)-keyW-lip.Width(helpKeyGap)-lip.Width(flag), 1))
 	}
 	pad := strings.Repeat(" ", keyW-lip.Width(e.key))
 	switch {
 	case selected:
-		return h.styles.PopupItemFocused.Render(marker + e.key + pad + helpKeyGap + label)
+		return h.styles.PopupItemFocused.Render(marker + e.key + pad + helpKeyGap + label + flag)
 	case e.unavailable != "":
-		return h.styles.HelpUnavailable.Render(marker + e.key + pad + helpKeyGap + label)
+		return h.styles.HelpUnavailable.Render(marker + e.key + pad + helpKeyGap + label + flag)
 	default:
-		return marker + h.styles.HelpKey.Render(e.key) + pad + helpKeyGap + h.styles.HelpLabel.Render(label)
+		return marker + h.styles.HelpKey.Render(e.key) + pad + helpKeyGap + h.styles.HelpLabel.Render(label) +
+			h.styles.NewsMarker.Render(flag)
 	}
 }
 

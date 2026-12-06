@@ -133,6 +133,7 @@ func TestRegistry_OpenedPanelsAreLinkedToTheirOpeners(t *testing.T) {
 		"actions-menu":      keySpace,
 		labelHelp:           "?",
 		"help-legend":       "?",
+		"help-news":         "?",
 	}, linked)
 }
 
