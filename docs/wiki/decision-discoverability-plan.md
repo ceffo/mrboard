@@ -1,0 +1,27 @@
+# Discoverability plan
+
+- **2026-12-05**, the owner asked how to make mrboard's many features discoverable:
+  status bar vs help, key-mapping logic, modal enter/exit, and an automatic, in-app
+  changelog.
+- Split into immediate safety fixes (#135, merged as PR #138 on 2026-12-05) and a spec,
+  #136, broken into eight sub-issues with native blocked-by links:
+
+  | # | Ticket | Blocked by |
+  |---|---|---|
+  | #140 | Unavailable actions explain why | #135 |
+  | #141 | Changelog entries and builder | — |
+  | #142 | Keybinding docs generated from the keymap | #135 |
+  | #143 | Publish the changelog | #141 |
+  | #144 | `space` actions menu (+ key grammar ADR) | #140 |
+  | #145 | Apply the key grammar | #144 |
+  | #146 | Tabbed help: Keys and Legend | #140, #144 |
+  | #147 | What's new | #141, #146 |
+
+- The owner judged a first 12-ticket breakdown "too fine"; eight vertical slices were
+  approved (2026-12-05).
+- Agreed test seams (2026-12-05): the TUI root `Model` (Update/View), keymap registry
+  invariants over `AllContexts()`, and one pure changelog builder.
+- Changelog design (spec #136): one agent-written entry file per PR; an entry's version
+  is the first tag containing its commit, so CI never commits to `main`.
+
+Related: [q only quits](decision-q-key-quits.md), [delivery workflow](workflow-delivery.md).
