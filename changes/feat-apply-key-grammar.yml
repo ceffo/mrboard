@@ -1,0 +1,3 @@
+kind: changed
+text: Open the Jira ticket with `O` (was `J`), undraft from the `space` menu (was `U`), and see the key that clears each header filter.
+keys: [O]

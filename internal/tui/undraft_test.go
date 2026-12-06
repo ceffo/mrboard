@@ -48,14 +48,27 @@ func modelWithMR(t *testing.T, cfg *config.Config, mr domain.MergeRequest) (Mode
 	return next.(Model), src
 }
 
+// undraftKey is the key the actions menu dispatches to undraft the focused MR:
+// the action has no direct key, so this is its menu-only key.
+func undraftKey(t *testing.T, m Model) tea.KeyPressMsg {
+	t.Helper()
+	for _, r := range menuRows(m.baseStack()) {
+		if r.label == labelUndraft {
+			return keyPressFor(r.rawKey)
+		}
+	}
+	require.Fail(t, "the actions menu must list undraft")
+	return tea.KeyPressMsg{}
+}
+
 func TestHandleKeyBoard_Undraft_OpensConfirmForFocusedDraftMR(t *testing.T) {
 	m, _ := modelWithMR(t, &config.Config{}, draftMR())
 	require.Nil(t, m.confirm)
 
-	next, _ := m.handleKeyBoard(tea.KeyPressMsg{Code: 'U', Text: "U"})
+	next, _ := m.handleKeyBoard(undraftKey(t, m))
 	m = next.(Model)
 
-	require.NotNil(t, m.confirm, "U on a focused draft MR must open the confirm dialog")
+	require.NotNil(t, m.confirm, "undraft on a focused draft MR must open the confirm dialog")
 }
 
 func TestHandleKeyBoard_Undraft_NoOpForNonDraftMR(t *testing.T) {
@@ -63,10 +76,10 @@ func TestHandleKeyBoard_Undraft_NoOpForNonDraftMR(t *testing.T) {
 	mr.Phase = domain.PhaseNeedsReview
 	m, _ := modelWithMR(t, &config.Config{}, mr)
 
-	next, _ := m.handleKeyBoard(tea.KeyPressMsg{Code: 'U', Text: "U"})
+	next, _ := m.handleKeyBoard(undraftKey(t, m))
 	m = next.(Model)
 
-	assert.Nil(t, m.confirm, "U on a non-draft MR must be a silent no-op")
+	assert.Nil(t, m.confirm, "undraft on a non-draft MR must be a silent no-op")
 }
 
 func TestHandleUndraftResult_MovesMRToNewColumnAndPreservesFocus(t *testing.T) {

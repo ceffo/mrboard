@@ -225,7 +225,7 @@ func TestActionsMenu_RunningAnUnavailableRowToastsItsReason(t *testing.T) {
 	m := openMenu(t, menuModel(t, &config.Config{}))
 	desk := fakeDesktop(t)
 
-	m, cmd := pressAndRun(t, m, "J")
+	m, cmd := pressAndRun(t, m, "O")
 	m, _ = settle(t, m, cmd)
 
 	assert.Nil(t, m.actionsMenu, "the menu closes before the reason is shown")

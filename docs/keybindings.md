@@ -74,6 +74,8 @@ A context carries options that say how it takes part in the stack:
 | `WithModal()` | A dialog that answers to its own keys only. Base-context actions are suppressed while it is on top, and the footer shows only the dialog's own keys. |
 | `WithFooterTransparent()` | Adds bindings that shadow lower contexts without owning the status line: the footer renders the nearest context below it that does. |
 | `WithFooterGroup(key, label, members...)` | Collapses several actions into one footer item (e.g. four arrows into `↑↓←→ move`). The help modal still lists each member. |
+| `WithRoot()` | A root screen (the base, the board): nothing sits below it, so it need not bind `esc`. |
+| `WithOpenedBy(&action)` | Links the context to the action that opens it, so a test can check the panel closes on that key. Does not change dispatch. |
 
 ### Context stack (derived, not pushed)
 
@@ -210,10 +212,12 @@ rule about one key is fine, since the key is not what it documents.
 
 ## Footer (status line)
 
-Illustrative shape; the real items come from the top context's priorities:
+Illustrative shape; the real items come from the top context's priorities. The board
+shows the keys that open another screen, `refresh` and `space actions`; the keys that
+act on the selected MR are in the actions menu, and the arrows are in help only:
 
 ```
- ? help • ↑↓←→ move • ↵ details • r refresh • q quit          v0.7.2
+ ? help • ↵ details • space actions • tab toggle view • L review load • , settings • r refresh • q quit     v0.7.2
 ```
 
 Render algorithm, given terminal width `W`:
@@ -231,10 +235,12 @@ When the top context owns every key (a text input or a dialog), the footer shows
 context's own items: the base `? help` and `q quit` are unreachable there, so they are not
 advertised. Disabled actions never appear in the footer.
 
-Narrow terminal degradation is therefore automatic and deterministic:
+Narrow terminal degradation is therefore automatic and deterministic: `refresh` goes
+first, then `settings`, `review load` and `toggle view`, and `details` and
+`space actions` outlast them all:
 
 ```
- ? help • ↑↓←→ move • q quit                                           v0.7.2
+ ? help • ↵ details • space actions • q quit                           v0.7.2
 ```
 
 ## Help modal
@@ -264,6 +270,30 @@ Two enforcement layers, same predicate:
 Cross-context duplicates are *not* errors (shadowing), but the test emits a
 log of shadowed pairs so intentional shadowing stays visible in review.
 
+## Grammar rules
+
+The key grammar of [ADR-0019](adr/0019-key-grammar-and-actions-menu.md) is enforced by
+tests that walk `AllContexts()`, so a new panel is checked without anyone remembering to
+add it (`internal/tui/keymap_rules_test.go`):
+
+| Rule | How the registry expresses it |
+|---|---|
+| Every panel has a way back | Every context except a `WithRoot()` one binds `esc`. |
+| A panel closes with the key that opened it | A context built `WithOpenedBy(&action)` binds one of that action's keys, unless it captures text. |
+| Shift narrows or switches | Every Shift-letter key is `CategoryView`, or sits in `shiftExceptions`, a reviewed list that says why. An entry no key needs any more fails the test. |
+| Writes outside mrboard ask first | An action marked `.WritesOutside()` must open a confirm dialog; the test needs a state in `outwardWriterStates` proving it. |
+
+A rule is a function over contexts, so each one is also tested against a context that
+breaks it.
+
+### Menu-only actions
+
+An action with no direct key is built with `ActMenuOnly(label, group, category)`. Its raw
+key is `menu:<label>`, which no terminal sends, so a stray key press cannot reach it; the
+actions menu runs it like any other row, by dispatching that key, so it keeps one
+implementation. The menu shows the row with no key, and help shows `menu` in the key
+column. Undraft is the one menu-only action.
+
 ## Header state indicators
 
 State that a keybinding changes is reported by the header, never by the key's own
@@ -284,7 +314,9 @@ label. The header has three zones, each with one job — see
 The filter bar shows active scopes and exclusion counts. `tab` switches the point of view
 and `S` toggles sprint scope. With an MR selected, `I` scopes to its Jira ID and `A` scopes
 to its [author](../GLOSSARY.md#merge-requests). The bar shows the selected values as
-`OD-123` and `author @username`. Each shortcut clears its own scope on the next press.
+`OD-123` and `author @username`. Each scope shows the key that clears it, taken from
+the keymap: `me (tab)`, `sprint (S)`, `OD-123 (I)`, `author @username (A)`. Pressing the
+shortcut again clears the scope.
 To switch values, clear the scope, select another MR, then press the shortcut again.
 Both shortcuts work on the board, in details, and in Review Load for the current session.
 
@@ -311,6 +343,7 @@ belongs to.
 | `internal/tui/help_modal.go` | `?` modal widget |
 | `internal/tui/quit_confirm.go` | The "Quit mrboard?" dialog |
 | `internal/tui/keymap_test.go` | conflict test + single-definition-site test |
+| `internal/tui/keymap_rules_test.go` | grammar rules checked across every registered context |
 | `internal/tui/keymap_reference_test.go` | reference renderer tests + the stale-reference check |
 | `docs/keybindings-reference.md` | Generated by `just keybindings-docs`; never edited by hand |
 

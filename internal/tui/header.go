@@ -272,6 +272,23 @@ type filterSegment struct {
 	scope bool
 }
 
+// headerClearKeys gives, for each scope the header can show, the key that
+// clears it. They come from the keymap, so the header cannot advertise a key
+// the board does not bind.
+func headerClearKeys() map[headerPiece]string {
+	return map[headerPiece]string{
+		pieceMine:   DefaultBoardKeyMap.ToggleView.Help().Key,
+		pieceSprint: DefaultBoardKeyMap.Sprint.Help().Key,
+		pieceTicket: DefaultBoardKeyMap.TicketOnly.Help().Key,
+		pieceAuthor: DefaultBoardKeyMap.AuthorOnly.Help().Key,
+	}
+}
+
+// withClearKey appends the key that clears a scope to its segment text.
+func withClearKey(text string, piece headerPiece) string {
+	return text + " (" + headerClearKeys()[piece] + ")"
+}
+
 func (h headerWidget) filterSegments() []filterSegment {
 	var segs []filterSegment
 	if h.filter.Mine {
@@ -279,16 +296,18 @@ func (h headerWidget) filterSegments() []filterSegment {
 		if h.filter.Viewer != "" {
 			text = "@" + h.filter.Viewer
 		}
-		segs = append(segs, filterSegment{piece: pieceMine, text: text, scope: true})
+		segs = append(segs, filterSegment{piece: pieceMine, text: withClearKey(text, pieceMine), scope: true})
 	}
 	if h.filter.Sprint {
-		segs = append(segs, filterSegment{piece: pieceSprint, text: "sprint", scope: true})
+		segs = append(segs, filterSegment{piece: pieceSprint, text: withClearKey("sprint", pieceSprint), scope: true})
 	}
 	if h.filter.Ticket != "" {
-		segs = append(segs, filterSegment{piece: pieceTicket, text: h.filter.Ticket, scope: true})
+		segs = append(segs, filterSegment{piece: pieceTicket, text: withClearKey(h.filter.Ticket, pieceTicket), scope: true})
 	}
 	if h.filter.Author != "" {
-		segs = append(segs, filterSegment{piece: pieceAuthor, text: "author @" + h.filter.Author, scope: true})
+		segs = append(segs, filterSegment{
+			piece: pieceAuthor, text: withClearKey("author @"+h.filter.Author, pieceAuthor), scope: true,
+		})
 	}
 	for _, r := range []struct {
 		piece headerPiece

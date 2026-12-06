@@ -87,11 +87,16 @@ Card ages turn amber after `lifetime_warn_after` (72h) and red after `lifetime_e
 Press **`?`** for every binding available in the current context — that modal is the source of
 truth, and the footer always shows the most useful ones for where you are.
 
-The four worth knowing up front: `↵` opens the detail pane, `d` the diff view, `a` the reviewer
-editor, and `,` the settings panel.
+The two worth knowing up front: **`space`** opens the **actions menu** for the selected MR —
+open it, diff it, copy its URL, change its reviewers, open its ticket, filter by its author, run
+a configured command — each row showing its direct key; and `↵` opens the detail pane.
 
-`c` copies the selected MR's URL to the clipboard. Focus stops at the first and last card of a
-column instead of wrapping around.
+One rule decides what a key does: **lowercase acts** (`o` opens the MR, `c` copies its URL, `d`
+shows the diff, `a` edits the reviewers, `,` opens settings), and **Shift narrows or switches**
+what the board shows (`S` sprint, `I` Jira ID, `A` author, `L` review load) and undoes itself on
+the next press. `O` opens the MR's Jira ticket, next to `o` for the MR itself. Undraft has no key
+of its own: it is in the actions menu, behind a confirmation. Focus stops at the first and last
+card of a column instead of wrapping around.
 
 `L` (needs a Jira board in the config) swaps the board for the **review load** of the active sprint: the tree `mrboard load` prints,
 with a selection on its MR lines (`↵`, `o`, `c` and `d` act on it as on a card). `g` groups by

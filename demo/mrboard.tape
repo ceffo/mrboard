@@ -4,7 +4,7 @@
 # the fixture's offsets are whole minutes, so the first age flip happens 60s
 # after launch — staying under that keeps every frame's text reproducible.
 #
-# Deliberately never presses `o` or `J`: both shell out to the system browser,
+# Deliberately never presses `o` or `O`: both shell out to the system browser,
 # which would pop a window over the recording.
 
 Output demo/mrboard.gif

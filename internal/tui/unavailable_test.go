@@ -158,7 +158,7 @@ func TestUnavailableKey_RightNow_ToastsWhy(t *testing.T) {
 	cfg := &config.Config{Jira: config.Jira{InstanceURL: "https://jira.example.com"}}
 	m := unavailModel(t, cfg, "chore: no ticket here")
 
-	_, screen := screenAfter(t, m, "J")
+	_, screen := screenAfter(t, m, "O")
 
 	assert.Contains(t, screen, "no Jira ID")
 }
@@ -166,7 +166,7 @@ func TestUnavailableKey_RightNow_ToastsWhy(t *testing.T) {
 func TestUnavailableKey_OpenTicketWithoutInstanceURL_NamesTheSetting(t *testing.T) {
 	m := unavailModel(t, &config.Config{}, "feat(OD-1): change")
 
-	_, screen := screenAfter(t, m, "J")
+	_, screen := screenAfter(t, m, "O")
 
 	assert.Contains(t, screen, "jira.instance_url")
 }
@@ -176,7 +176,7 @@ func TestAvailableKey_RaisesNoToast(t *testing.T) {
 	m := unavailModel(t, cfg, "feat(OD-1): change")
 	desk := fakeDesktop(t)
 
-	_, screen := screenAfter(t, m, "J")
+	_, screen := screenAfter(t, m, "O")
 
 	assert.NotContains(t, screen, "no Jira ID")
 	assert.NotContains(t, screen, "jira.instance_url")

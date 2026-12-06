@@ -240,7 +240,7 @@ func TestHandleKeyBoard_NotifyAndOpenTicket_NoFocusedMR(t *testing.T) {
 	m := makeModel(t, nil, "")
 	require.Nil(t, m.board.FocusedMR())
 
-	for _, key := range []string{"n", "J"} {
+	for _, key := range []string{"n", "O"} {
 		result, cmd := m.handleKeyBoard(tea.KeyPressMsg{Text: key, Code: rune(key[0])})
 		assert.Nil(t, cmd, "key %q: expected no Cmd with no MR focused", key)
 		assert.Equal(t, m, result.(Model), "key %q: expected an unchanged Model", key)
@@ -341,9 +341,9 @@ func TestModel_SelectedMRFiltersToggleIndependently(t *testing.T) {
 		shown int
 		state string
 	}{
-		{'I', 2, "2/4 mrs · OD-1"},
-		{'A', 2, "2/4 mrs · OD-1 · author @" + editorTestApprover},
-		{'I', 3, "3/4 mrs · author @" + editorTestApprover},
+		{'I', 2, "2/4 mrs · OD-1 (I)"},
+		{'A', 2, "2/4 mrs · OD-1 (I) · author @" + editorTestApprover + " (A)"},
+		{'I', 3, "3/4 mrs · author @" + editorTestApprover + " (A)"},
 		{'A', 4, "4 mrs"},
 	} {
 		next, _ := m.Update(tea.KeyPressMsg{Code: step.key, Text: string(step.key)})

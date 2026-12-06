@@ -17,12 +17,12 @@ import (
 
 // Shared actions — defined once, referenced by several contexts.
 var (
-	actOpenMR = Act("o", "open MR", PriorityCommon, CategoryAct).InMenu(MenuOpen)
-	actDiff   = Act("d", "diff", PriorityCommon, CategoryAct).InMenu(MenuOpen)
+	actOpenMR = Act("o", "open MR", PriorityModal, CategoryAct).InMenu(MenuOpen)
+	actDiff   = Act("d", "diff", PriorityModal, CategoryAct).InMenu(MenuOpen)
 	actCopy   = Act("c", "copy URL", PriorityModal, CategoryAct).InMenu(MenuOpen)
 
-	actTicketOnly = Act("I", "filter by Jira ID", PriorityCommon, CategoryView).InMenu(MenuFilter)
-	actAuthorOnly = Act("A", "filter by author", PriorityCommon, CategoryView).InMenu(MenuFilter)
+	actTicketOnly = Act("I", "filter by Jira ID", PriorityModal, CategoryView).InMenu(MenuFilter)
+	actAuthorOnly = Act("A", "filter by author", PriorityModal, CategoryView).InMenu(MenuFilter)
 
 	// actActions opens the actions menu on the selected MR; the board, the
 	// details panel and the review load view each bind it.
@@ -51,7 +51,7 @@ var DefaultBaseKeyMap = BaseKeyMap{
 }
 
 // BaseCtx is the always-on bottom of the context stack.
-var BaseCtx = NewContext("base", "mrboard", &DefaultBaseKeyMap)
+var BaseCtx = NewContext("base", "mrboard", &DefaultBaseKeyMap, WithRoot())
 
 // HelpKeyMap holds the keybindings active while the help modal is open.
 type HelpKeyMap struct {
@@ -65,68 +65,71 @@ var DefaultHelpKeyMap = HelpKeyMap{
 
 // HelpCtx sits on top of the stack while the help modal is open; it owns all
 // key input so only its close binding is reachable.
-var HelpCtx = NewContext("help", "Help", &DefaultHelpKeyMap)
+var HelpCtx = NewContext("help", "Help", &DefaultHelpKeyMap, WithOpenedBy(&DefaultBaseKeyMap.Help))
 
 // BoardKeyMap contains all keybindings for board mode.
+//
+// The footer shows the keys that open another screen (details, point of view,
+// review load, settings) plus refresh and `space actions`; the keys that act
+// on the selected MR are in the actions menu. Fields are declared in the order
+// the footer shows them, since actions of one priority keep declaration order.
 type BoardKeyMap struct {
 	Up         Action
 	Down       Action
 	Left       Action
 	Right      Action
 	Detail     Action
+	Actions    Action
+	ToggleView Action
+	Load       Action
+	Settings   Action
 	Refresh    Action
 	Open       Action
 	CopyURL    Action
 	Reviewers  Action
 	Diff       Action
 	Sort       Action
-	ToggleView Action
 	Sprint     Action
 	Notify     Action
 	OpenTicket Action
-	Settings   Action
 	Filter     Action
 	TicketOnly Action
 	AuthorOnly Action
 	Update     Action
 	Undraft    Action
-	Load       Action
-	Actions    Action
 }
 
 // DefaultBoardKeyMap is the default keybinding set for board mode.
 var DefaultBoardKeyMap = BoardKeyMap{
-	Up:         Act("↑/k", "up", PriorityCore, CategoryNavigate, "up", "k"),
-	Down:       Act("↓/j", "down", PriorityCore, CategoryNavigate, "down", "j"),
-	Left:       Act("←/h", "left", PriorityCore, CategoryNavigate, "left", "h"),
-	Right:      Act("→/l", "right", PriorityCore, CategoryNavigate, "right", "l"),
+	Up:         Act("↑/k", "up", PriorityModal, CategoryNavigate, "up", "k"),
+	Down:       Act("↓/j", "down", PriorityModal, CategoryNavigate, "down", "j"),
+	Left:       Act("←/h", "left", PriorityModal, CategoryNavigate, "left", "h"),
+	Right:      Act("→/l", "right", PriorityModal, CategoryNavigate, "right", "l"),
 	Detail:     Act("↵", "details", PriorityCore, CategoryNavigate, "enter"),
+	Actions:    actActions,
+	ToggleView: actToggleView(),
+	Load:       Act("L", "review load", PriorityCommon, CategoryView),
+	Settings:   Act(",", "settings", PriorityCommon, CategoryGeneral),
 	Refresh:    actRefresh(),
 	Open:       actOpenMR,
 	CopyURL:    actCopy,
-	Reviewers:  Act("a", "reviewers", PriorityCommon, CategoryAct).InMenu(MenuReview),
+	Reviewers:  Act("a", "reviewers", PriorityModal, CategoryAct).InMenu(MenuReview),
 	Diff:       actDiff,
-	Sort:       Act("s", "sort", PriorityCommon, CategoryView),
-	ToggleView: actToggleView(),
+	Sort:       Act("s", "sort", PriorityModal, CategoryView),
 	Sprint:     Act("S", "sprint filter", PriorityModal, CategoryView),
-	Notify:     Act("n", "notify", PriorityModal, CategoryAct).InMenu(MenuReview),
-	OpenTicket: Act("J", "open jira", PriorityModal, CategoryAct).InMenu(MenuOpen),
-	Settings:   Act(",", "settings", PriorityModal, CategoryGeneral),
+	Notify:     Act("n", "notify", PriorityModal, CategoryAct).InMenu(MenuReview).WritesOutside(),
+	OpenTicket: Act("O", "open jira", PriorityModal, CategoryAct).InMenu(MenuOpen),
 	Filter:     Act("f", "filter", PriorityModal, CategoryView),
 	TicketOnly: actTicketOnly,
 	AuthorOnly: actAuthorOnly,
-	Update:     Act("u", "update", PriorityModal, CategoryAct),
-	Undraft:    Act("U", "undraft", PriorityModal, CategoryAct).InMenu(MenuReview),
-	Load:       Act("L", "review load", PriorityModal, CategoryView),
-	Actions:    actActions,
+	Update:     Act("u", "update", PriorityModal, CategoryAct).WritesOutside(),
+	// Undraft writes to GitLab and is rare, so it has no direct key: the actions
+	// menu is its only way in, and its confirmation guards the write.
+	Undraft: ActMenuOnly("undraft", MenuReview, CategoryAct).WritesOutside(),
 }
 
-// BoardCtx is the board-mode context.
-var BoardCtx = NewContext("board", "Board", &DefaultBoardKeyMap,
-	WithFooterGroup("↑↓←→", "move",
-		&DefaultBoardKeyMap.Up, &DefaultBoardKeyMap.Down,
-		&DefaultBoardKeyMap.Left, &DefaultBoardKeyMap.Right),
-)
+// BoardCtx is the board-mode context, the bottom screen.
+var BoardCtx = NewContext("board", "Board", &DefaultBoardKeyMap, WithRoot())
 
 // LoadKeyMap holds keybindings for the review load view (docs/adr/0015, "TUI
 // display mode"). Selection moves over MR lines; detail, open, copy and diff
@@ -170,6 +173,7 @@ var DefaultLoadKeyMap = LoadKeyMap{
 
 // LoadCtx is the review load view context.
 var LoadCtx = NewContext("load", "Review load", &DefaultLoadKeyMap,
+	WithOpenedBy(&DefaultBoardKeyMap.Load),
 	WithFooterGroup("↑↓", "move", &DefaultLoadKeyMap.Up, &DefaultLoadKeyMap.Down),
 )
 
@@ -202,6 +206,7 @@ var DefaultDetailKeyMap = DetailKeyMap{
 
 // DetailCtx is the detail-panel context.
 var DetailCtx = NewContext("detail", "Details", &DefaultDetailKeyMap,
+	WithOpenedBy(&DefaultBoardKeyMap.Detail),
 	WithFooterGroup("↑↓", "scroll", &DefaultDetailKeyMap.ScrollUp, &DefaultDetailKeyMap.ScrollDown),
 )
 
@@ -237,6 +242,7 @@ var DefaultDiffViewKeyMap = DiffViewKeyMap{
 
 // DiffViewCtx is the full-screen diff view context.
 var DiffViewCtx = NewContext("diff", "Diff", &DefaultDiffViewKeyMap,
+	WithOpenedBy(&DefaultBoardKeyMap.Diff),
 	WithFooterGroup("p/n", "file", &DefaultDiffViewKeyMap.PrevFile, &DefaultDiffViewKeyMap.NextFile),
 	WithFooterGroup("↑↓", "scroll", &DefaultDiffViewKeyMap.ScrollUp, &DefaultDiffViewKeyMap.ScrollDown),
 )
@@ -276,6 +282,7 @@ var DefaultSettingsKeyMap = SettingsKeyMap{
 
 // SettingsCtx is the settings-panel context.
 var SettingsCtx = NewContext("settings", "Settings", &DefaultSettingsKeyMap,
+	WithOpenedBy(&DefaultBoardKeyMap.Settings),
 	WithFooterGroup("↑↓←→", "move",
 		&DefaultSettingsKeyMap.Up, &DefaultSettingsKeyMap.Down,
 		&DefaultSettingsKeyMap.Left, &DefaultSettingsKeyMap.Right),
@@ -312,6 +319,7 @@ var DefaultReviewerEditorKeyMap = ReviewerEditorKeyMap{
 
 // ReviewerEditorCtx is the reviewer editor (list mode) context.
 var ReviewerEditorCtx = NewContext("reviewer-editor", "Reviewers", &DefaultReviewerEditorKeyMap,
+	WithOpenedBy(&DefaultBoardKeyMap.Reviewers),
 	WithFooterGroup("↑↓", "move", &DefaultReviewerEditorKeyMap.Up, &DefaultReviewerEditorKeyMap.Down),
 )
 
@@ -339,6 +347,7 @@ var DefaultReviewerSiblingsKeyMap = ReviewerSiblingsKeyMap{
 
 // ReviewerSiblingsCtx is the reviewer editor's sibling-panel context.
 var ReviewerSiblingsCtx = NewContext("reviewer-siblings", "Reviewer siblings", &DefaultReviewerSiblingsKeyMap,
+	WithOpenedBy(&DefaultReviewerEditorKeyMap.Tab),
 	WithFooterGroup("↑↓", "move", &DefaultReviewerSiblingsKeyMap.Up, &DefaultReviewerSiblingsKeyMap.Down),
 )
 
@@ -364,6 +373,7 @@ var DefaultReviewerSearchKeyMap = ReviewerSearchKeyMap{
 
 // ReviewerSearchCtx is the reviewer-search context; it captures text.
 var ReviewerSearchCtx = NewContext("reviewer-search", "Reviewer search", &DefaultReviewerSearchKeyMap,
+	WithOpenedBy(&DefaultReviewerEditorKeyMap.Search),
 	WithCapturesText(),
 	WithFooterGroup("↑↓", "move", &DefaultReviewerSearchKeyMap.Up, &DefaultReviewerSearchKeyMap.Down),
 )
@@ -431,6 +441,7 @@ var DefaultActionsMenuKeyMap = ActionsMenuKeyMap{
 // ActionsMenuCtx sits on top of the stack while the actions menu is open. It is
 // not modal: help and the quit dialog stay reachable above it.
 var ActionsMenuCtx = NewContext("actions-menu", "Actions", &DefaultActionsMenuKeyMap,
+	WithOpenedBy(&DefaultBoardKeyMap.Actions),
 	WithFooterGroup("↑↓", "move", &DefaultActionsMenuKeyMap.Up, &DefaultActionsMenuKeyMap.Down),
 )
 
