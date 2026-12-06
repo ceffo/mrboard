@@ -38,3 +38,6 @@ Related: [q only quits](decision-q-key-quits.md), [delivery workflow](workflow-d
   PRs #155, #154), #143 merged (PR #156), #144 merged (PR #157). v0.36.0 was the first
   release whose GitHub release body was built from `changes/*.yml` entries; the release
   run succeeded and the body matched the local preview.
+- **2026-12-05**: #145 merged (PR #158, v0.37.0): `O` opens the ticket, `J` unbound,
+  undraft menu-only via a synthetic `menu:<label>` key (ADR-0019). #146 merged (PR #159):
+  help has Keys and Legend tabs, and `↵` runs a row through `runActionMsg`.

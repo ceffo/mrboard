@@ -43,3 +43,13 @@ One dated entry per run that hit friction, with what would have made it easier.
   second-level commands, so an action dispatched through `runActionMsg` never ran; it
   added `pressAndRun`. Started before the changelog gate existed but added its entry
   anyway, from ADR-0018.
+- **2026-12-05**, #145 (PR #158) and #146 (PR #159) ran in parallel with split file
+  scopes, yet still collided: a `keys.go` conflict, a cross-file `goconst` failure on
+  shared test labels, and #158's registry rule test not knowing #159's new Legend
+  context. Each PR was green alone. The orchestrator rebased the second PR, fixed it
+  (`ceffo/mrboard@1ce904d`) and re-verified in agent-tui before merging. Lesson: CI on
+  a branch never sees the combination; rebase-and-recheck the second of two parallel
+  PRs before merging.
+- **2026-12-05**: T3's `watch_pull_request` reported "checks already pass" right after a
+  force-push, while the new head's checks were only queued. Verify the head SHA's checks
+  with `gh pr view` before trusting a pass.
