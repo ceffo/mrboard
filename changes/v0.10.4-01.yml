@@ -1,0 +1,3 @@
+kind: fixed
+text: 'Batch reviewer edits could diverge from single-card edits: the batch path always started from an empty known-reviewers set instead of reusing IDs the editor had already resolved. Both paths now share one write command.'
+version: v0.10.4

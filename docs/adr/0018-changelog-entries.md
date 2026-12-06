@@ -104,8 +104,11 @@ generating that file with the binary it feeds would be circular.
 ## Consequences
 
 - `CHANGELOG.md` is no longer maintained by hand. The bundle, the release notes and
-  `just changelog` replace it; pointing the README at them, backfilling 0.10 onward,
-  publishing the notes and gating PRs on an entry are separate follow-up work.
+  `just changelog` replace it. Pointing the README at them, backfilling 0.10 onward,
+  publishing the notes (`release.yml` runs `just release-notes` and hands the result to
+  goreleaser) and gating PRs on an entry (`.github/workflows/changelog-gate.yml`, rule in
+  `scripts/next-version.sh --needs-entry`) landed together with the removal of the file.
+  History before 0.10 stays in git history only.
 - Every user-facing PR carries a second small file. The review is where the sentence is
   checked.
 - Entry files are never deleted: they are the history, and removing one removes a line

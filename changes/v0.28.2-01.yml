@@ -1,0 +1,3 @@
+kind: fixed
+text: 'An approver change saved in the editor is reported as made through mrboard, whichever instance announces it.'
+version: v0.28.2

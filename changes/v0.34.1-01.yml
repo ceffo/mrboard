@@ -1,0 +1,3 @@
+kind: fixed
+text: '`n` on the board now asks for confirmation, naming the MR, before anything is sent.'
+version: v0.34.1

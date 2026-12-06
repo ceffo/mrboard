@@ -1,0 +1,3 @@
+kind: fixed
+text: 'The review load view no longer loses its merged MRs while a refresh is in progress.'
+version: v0.25.1

@@ -1,0 +1,3 @@
+kind: added
+text: 'A key that is turned off, by a missing setting or by the selected MR''s state, now shows its reason in a toast when pressed, and `?` help lists it dimmed with that reason.'
+version: v0.35.0

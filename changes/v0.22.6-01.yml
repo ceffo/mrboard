@@ -1,0 +1,3 @@
+kind: added
+text: 'A review load view, opened with `L`: the active sprint''s review size per approver or ticket, as a tree. `↵`, `o`, `c` and `d` act on the selected MR line. `g` groups by person or ticket, `s` cycles the sort, `R` keeps only what is left to approve; these choices are remembered across sessions, and `tab` narrows it to My View.'
+version: v0.22.6

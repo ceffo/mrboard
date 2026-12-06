@@ -1,0 +1,3 @@
+kind: fixed
+text: 'Custom external commands no longer push the board''s key hints out of the footer.'
+version: v0.22.7

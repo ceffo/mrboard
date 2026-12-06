@@ -1,0 +1,3 @@
+kind: fixed
+text: 'The save preview no longer lists the MR''s author as a removed reviewer and approver.'
+version: v0.28.1

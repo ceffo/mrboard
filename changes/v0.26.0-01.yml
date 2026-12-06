@@ -1,0 +1,3 @@
+kind: added
+text: '`mrboard fetch` reports `needs_my_review` for every MR, and `--needs-my-review` keeps only those MRs.'
+version: v0.26.0

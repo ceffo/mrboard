@@ -1,0 +1,3 @@
+kind: fixed
+text: 'A reviewer''s state could stay stale after they approved an MR, because incremental fetches reused cached reviewer data for MRs GitLab reported as unchanged.'
+version: v0.15.1

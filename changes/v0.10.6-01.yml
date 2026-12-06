@@ -1,0 +1,3 @@
+kind: added
+text: 'MR descriptions whose JIRA back-link footer points at a stale ticket key (e.g. after the MR was retitled onto a different ticket) now get the footer corrected automatically instead of keeping the old link forever.'
+version: v0.10.6

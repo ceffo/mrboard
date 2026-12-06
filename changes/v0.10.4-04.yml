@@ -1,0 +1,3 @@
+kind: changed
+text: 'Renamed the domain type `JiraIssueType` to `IssueType`.'
+version: v0.10.4

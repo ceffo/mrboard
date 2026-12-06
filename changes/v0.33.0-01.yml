@@ -1,0 +1,3 @@
+kind: changed
+text: 'Column visibility is now set per view: the team view hides phases and My View hides lanes, independently.'
+version: v0.33.0

@@ -90,10 +90,33 @@ release *args:
   bash scripts/release.sh {{args}}
 
 # prints the full changelog as markdown, built from the entry files in changes/
-# `--format json` prints the form the binary bundles; `--notes vX.Y.Z` one release
+# `--format json` prints the form the binary bundles; `--notes vX.Y.Z` one release;
+# `--unreleased` the entries no release tag contains yet; with no flag, the full history as markdown
 changelog *args:
   @go run ./cmd/changelog {{args}}
 
-# prints the bump and version merging a PR with this title would release
-release-preview title:
-  @bash scripts/next-version.sh --plan "{{title}}"
+# writes one release's notes (its changelog entries, grouped by kind) to a file
+# the release workflow hands that file to goreleaser; needs the tags and full history
+release-notes $tag $out:
+  @go run ./cmd/changelog --notes "$tag" > "$out"
+
+# prints the bump, version, whether the title needs a changelog entry, and the notes it would ship
+release-preview $title:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  plan=$(bash scripts/next-version.sh --plan "$title")
+  printf '%s\n' "$plan"
+  echo "entry_required=$(bash scripts/next-version.sh --needs-entry "$title")"
+  echo
+  if [ "$(printf '%s\n' "$plan" | sed -n 's/^version=//p')" = none ]; then
+    echo "Nothing ships. These entries wait for the next release:"
+  else
+    echo "Release notes:"
+  fi
+  echo
+  go run ./cmd/changelog --unreleased
+
+# fails a PR title that needs a changelog entry the diff lacks, or any invalid entry (CI runs it)
+changelog-gate $title $base:
+  @go run ./cmd/changelog --format json > /dev/null
+  @bash scripts/changelog-gate.sh "$title" "$base"

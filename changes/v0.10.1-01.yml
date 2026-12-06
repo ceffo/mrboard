@@ -1,0 +1,3 @@
+kind: fixed
+text: 'A configured external command (e.g. a code-review tool bound to a card) no longer fails silently when triggered while no card is focused — the attempt is now logged instead of being dropped with no trace.'
+version: v0.10.1

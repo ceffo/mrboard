@@ -58,9 +58,18 @@ Consequences for how you work:
 - A title that lands as `unknown` releases nothing and warns on the workflow run. If that
   is not what was intended, retitle the PR rather than tagging by hand.
 - Add `[skip release]` to the title for work that shouldn't ship on its own.
+- **A `feat`, `fix` or `perf` PR adds a changelog entry.** One file, `changes/<branch>.yml`
+  (slashes become dashes), with `kind`, one user-facing sentence in `text`, and optional
+  `keys`; never a `version`, which only backfill pins. The release notes are built from
+  these files, `just release-preview` prints the ones a title would ship, and the
+  `Changelog gate` CI check fails the PR without one. Put `[no changelog]` in the title
+  only when the change has nothing a user could notice. `refactor`, `chore`, `docs`,
+  `test`, `build` and `ci` are exempt. Entry files are never deleted or rewritten after
+  merge. See [`docs/adr/0018-changelog-entries.md`](docs/adr/0018-changelog-entries.md).
 - `scripts/next-version.sh` owns the type → bump mapping. Adding a type means updating its
   `--self-test` table, the ADR, this table, and the `docs/development.md` table in the
-  same commit.
+  same commit. The same script owns which types need a changelog entry
+  (`--needs-entry`), with its own rows in that table.
 - Never push a tag by hand to release. `just release major` is the only manual route, and
   it exists for reaching `v1.0.0`.
 

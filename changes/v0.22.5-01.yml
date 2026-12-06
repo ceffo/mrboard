@@ -1,0 +1,3 @@
+kind: fixed
+text: 'Approvers of draft MRs are read correctly again.'
+version: v0.22.5

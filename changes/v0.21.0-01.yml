@@ -1,0 +1,3 @@
+kind: added
+text: '`c` copies the selected MR''s URL to the clipboard.'
+version: v0.21.0

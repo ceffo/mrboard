@@ -1,0 +1,3 @@
+kind: added
+text: 'With the sprint filter on, the header shows the sprint name and the time left beside the filter bar.'
+version: v0.29.0

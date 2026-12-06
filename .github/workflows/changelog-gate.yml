@@ -1,0 +1,46 @@
+name: Changelog gate
+
+# A feat, fix or perf PR must add a changelog entry file, unless its title says
+# [no changelog]. scripts/next-version.sh owns which types need one; see
+# docs/adr/0018-changelog-entries.md.
+#
+# Its own workflow, not a job in check.yml, because it must also run when a PR is
+# retitled (`edited`): the title is what decides, and a retitle should not rerun
+# the whole check.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+# Only the newest run on a ref is the answer.
+concurrency:
+  group: changelog-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history and tags: the entries are validated the way the release
+          # builds them, by asking git which tag contains each one, and the diff
+          # against the base branch needs its merge base.
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: ./.github/actions/setup-just
+
+      - name: Check the changelog entry
+        env:
+          # Read through the environment, never interpolated into the script:
+          # the title is arbitrary text.
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: origin/${{ github.base_ref }}
+        run: just changelog-gate "$TITLE" "$BASE"

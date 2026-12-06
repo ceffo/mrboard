@@ -1,0 +1,3 @@
+kind: added
+text: 'Review size: each MR''s size is counted from its diff, skipping files marked generated in `.gitattributes`. `mrboard fetch` reports it as `review_size` and `size_bucket`, and `--merged-since YYYY-MM-DD` also lists recently merged MRs.'
+version: v0.22.6

@@ -9,7 +9,9 @@
 #   next-version.sh --level "<commit subject>"   bump level the subject maps to
 #   next-version.sh --plan "<commit subject>"    that level plus the version it
 #                                                reaches, as level=/version= lines
-#   next-version.sh --self-test                  check the subject → level table
+#   next-version.sh --needs-entry "<subject>"    yes or no: must a PR with this title add
+#                                                a changelog entry file
+#   next-version.sh --self-test                  check the subject → level and entry tables
 #
 # Levels (see docs/adr/0011-auto-release-on-merge.md):
 #   minor    feat
@@ -21,6 +23,9 @@
 # Only minor and patch release. none, skip and unknown all stop the release; they
 # are separate levels so a deliberate non-releasing merge can be told apart from
 # a mistyped subject, which is a mistake worth reporting.
+#
+# Changelog entries (see docs/adr/0018-changelog-entries.md): feat, fix and perf PRs
+# must add one unless the subject says "[no changelog]". Every other type is exempt.
 #
 # A "!" breaking marker upgrades a releasing type to minor and never to major:
 # while the version is 0.x, v1.0.0 must stay a deliberate act.
@@ -65,6 +70,35 @@ level_from_subject() {
   fi
 
   echo "$level"
+}
+
+# Types whose merges change what a user sees. Space-padded like the lists above.
+ENTRY_TYPES=" feat fix perf "
+
+# Prints yes when a PR with this title must add a changelog entry file, else no.
+# [no changelog] opts a PR out; a type outside ENTRY_TYPES, a malformed subject and
+# the empty subject need none.
+entry_required() {
+  local subject type
+  subject=$(lower "$1")
+
+  case "$subject" in
+  *'[no changelog]'*)
+    echo no
+    return
+    ;;
+  esac
+
+  [[ "$subject" =~ ^([a-z]+)(\([^\)]*\))?(!)?: ]] || {
+    echo no
+    return
+  }
+  type=${BASH_REMATCH[1]}
+
+  case "$ENTRY_TYPES" in
+  *" $type "*) echo yes ;;
+  *) echo no ;;
+  esac
 }
 
 latest_tag() {
@@ -114,6 +148,15 @@ expect_level() {
   fi
 }
 
+expect_entry() {
+  local subject=$1 want=$2 got
+  got=$(entry_required "$subject")
+  if [[ "$got" != "$want" ]]; then
+    echo "FAIL: needs-entry '$subject' → $got (want $want)" >&2
+    SELF_TEST_FAILURES=$((SELF_TEST_FAILURES + 1))
+  fi
+}
+
 # Guards the mapping the release pipeline depends on: a wrong level here ships a
 # version nobody asked for, or silently ships none at all.
 self_test() {
@@ -159,6 +202,23 @@ self_test() {
   expect_level 'feat/x: add a thing' unknown
   expect_level '' unknown
 
+  # The changelog gate: only a type that changes what a user sees needs an entry.
+  expect_entry "feat: x" yes
+  expect_entry "fix: x" yes
+  expect_entry "perf: x" yes
+  expect_entry "feat(tui): add a column (#1)" yes
+  expect_entry "fix!: change the exit code" yes
+  expect_entry "FIX(tui): shouting still needs one" yes
+  expect_entry "feat: add a thing [skip release]" yes
+  expect_entry "feat: add a thing [no changelog]" no
+  expect_entry "fix(tui): a thing [NO CHANGELOG]" no
+  for t in refactor chore docs test build ci style merge release wip revert; do
+    expect_entry "$t: something" no
+  done
+  expect_entry "Update README" no
+  expect_entry "deps: bump goreleaser" no
+  expect_entry "" no
+
   if [[ "$SELF_TEST_FAILURES" -gt 0 ]]; then
     echo "$SELF_TEST_FAILURES self-test failure(s)" >&2
     exit 1
@@ -194,6 +254,10 @@ case "${1:-}" in
   else
     echo "version=none"
   fi
+  ;;
+--needs-entry)
+  [[ $# -eq 2 ]] || usage
+  entry_required "$2"
   ;;
 --self-test)
   self_test

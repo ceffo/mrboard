@@ -1,0 +1,3 @@
+kind: fixed
+text: 'The detail pane of a merged MR now shows it as merged.'
+version: v0.22.6

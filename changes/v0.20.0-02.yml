@@ -1,0 +1,3 @@
+kind: added
+text: '`mrboard fetch` adds `roles` and `needs_attention` to each MR and accepts `--filtered` and `--view mine|all`.'
+version: v0.20.0

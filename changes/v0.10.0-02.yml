@@ -1,0 +1,3 @@
+kind: added
+text: 'Refreshes are now incremental: mrboard caches merge request state locally and re-fetches only what changed since the last poll (via GitLab''s `updatedAt`), instead of re-querying every discussion thread every time.'
+version: v0.10.0

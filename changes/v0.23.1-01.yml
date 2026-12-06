@@ -1,0 +1,3 @@
+kind: changed
+text: 'The demo data (`mrboard --demo`) now includes merged sprint MRs, so the review load view (`L`) has something to show, and the README demo GIF now walks through it.'
+version: v0.23.1

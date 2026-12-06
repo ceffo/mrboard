@@ -1,0 +1,3 @@
+kind: added
+text: 'With `notifications.teams.announce_approver_changes`, mrboard announces approver changes it finds on any MR, including ones made directly in GitLab. Running instances agree through a ledger of internal notes so each change is announced once.'
+version: v0.22.0

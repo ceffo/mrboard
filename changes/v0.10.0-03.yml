@@ -1,0 +1,3 @@
+kind: added
+text: 'A configurable `refresh_interval` auto-refreshes the board on a timer.'
+version: v0.10.0

@@ -1,6 +1,7 @@
 package changelogadpt_test
 
 import (
+	"os"
 	"testing"
 	"testing/fstest"
 
@@ -98,3 +99,14 @@ func TestLoadEntries_MissingDirectoryIsAnError(t *testing.T) {
 }
 
 const errUnknownKind = "unknown kind"
+
+// The release workflow builds its notes from the real entry directory, so an
+// invalid entry has to fail the PR that adds it, not the release that ships it.
+func TestRepositoryEntriesAreValid(t *testing.T) {
+	entries, err := changelogadpt.LoadEntries(os.DirFS("../../.."), "changes")
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, entries)
+	_, err = changelog.Build(entries, changelog.Tags{})
+	assert.NoError(t, err)
+}

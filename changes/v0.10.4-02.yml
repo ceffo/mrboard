@@ -1,0 +1,3 @@
+kind: fixed
+text: 'The JIRA sprint cache went stale on every scheduled auto-refresh because the periodic tick silently skipped the force-refresh signal. Sprint data now revalidates on every refresh tick.'
+version: v0.10.4

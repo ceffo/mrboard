@@ -1,0 +1,3 @@
+kind: changed
+text: 'Active filters are shown on the left of the header title bar, replacing the `[filtered]` and `[sprint]` tags and the `— @user` title suffix.'
+version: v0.18.0

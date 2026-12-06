@@ -1,0 +1,3 @@
+kind: added
+text: 'Self-update: the footer shows an update badge when a newer release exists, and `u` opens a confirmation to install it. `mrboard --update` does the same from the command line.'
+version: v0.13.0

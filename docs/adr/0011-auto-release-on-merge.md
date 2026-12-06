@@ -176,8 +176,10 @@ into the `run:` block, because a dispatch input is arbitrary attacker-supplied t
   (an admin push, or a rebase merge if the merge strategy ever changes) releases based on
   its tip alone and ignores the rest. Squash merges are what makes this safe; changing
   the repo's merge strategy invalidates this design.
-- `CHANGELOG.md` can now fall behind the released versions, since nothing updates it
-  automatically. The `/write-changelog` workflow remains the way to catch it up.
+- Every `feat`, `fix` and `perf` PR must also add a changelog entry file, unless its
+  title says `[no changelog]`, and a GitHub release's notes are the entries of its tag.
+  The release script that maps a type to a bump level also says which types need an
+  entry. `CHANGELOG.md` is retired. See [ADR-0018](0018-changelog-entries.md).
 - Version numbers advance faster than before, because every `fix` merge ships one instead
   of being batched into the next manual release.
 - Two repository settings this now depends on. The default workflow token is read-only, so

@@ -1,0 +1,3 @@
+kind: added
+text: '`mrboard load` prints the same tree from the command line, with `--group`, `--sort`, `--remaining`, `--no-filters`, `--json`, `--color`, `--view`, `--reviewer-mrs` and `--cold`. It fails instead of printing a near-empty report when the board has no active sprint or the sprint cannot be read.'
+version: v0.22.6
