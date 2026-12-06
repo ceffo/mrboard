@@ -531,6 +531,7 @@ func menuRows(stack []*Context) []menuRow {
 // the action is turned off, empty while it is available.
 type helpEntry struct {
 	key         string
+	rawKey      string // the key dispatched to run the action
 	label       string
 	unavailable string
 }
@@ -568,7 +569,9 @@ func helpSections(stack []*Context) []helpSection {
 				continue
 			}
 			byCat[a.Category] = append(byCat[a.Category],
-				helpEntry{key: a.Help().Key, label: a.Help().Desc, unavailable: off.Reason})
+				helpEntry{
+					key: a.Help().Key, rawKey: a.Keys()[0], label: a.Help().Desc, unavailable: off.Reason,
+				})
 		}
 		for k := range ctx.byKey {
 			claimed[k] = true

@@ -338,6 +338,23 @@ func (h headerWidget) shownTotal() (shown, total int) {
 	return shown, total
 }
 
+// renderFilterCount draws the bar's "shown/total mrs" lead.
+func (h headerWidget) renderFilterCount(shown, total int) string {
+	bar := h.styles.HeaderFilterBar
+	return h.styles.HeaderCountShown.Inherit(bar).Render(strconv.Itoa(shown)) +
+		h.styles.HeaderCountTotal.Inherit(bar).Render("/"+strconv.Itoa(total)+" mrs")
+}
+
+// renderSegment draws one filter-bar segment: scopes the user toggles stand
+// out, exclusions are the warning colour.
+func (h headerWidget) renderSegment(s filterSegment) string {
+	style := h.styles.HeaderFilterReduce
+	if s.scope {
+		style = h.styles.HeaderFilterScope
+	}
+	return style.Inherit(h.styles.HeaderFilterBar).Render(s.text)
+}
+
 // renderBar builds the left-hand filter bar: the MR count, then one segment
 // per surviving active filter, then "+n" for any dropped for width. With no
 // filter active it collapses to a bare count on the header background — the
@@ -356,8 +373,7 @@ func (h headerWidget) renderBar(p headerPieces) string {
 	sep := h.styles.HeaderFilterSep.Inherit(bar).Render(headerSegSep)
 	// The slash is what tells the user filtering is on at all; it carries the
 	// whole of the old "[filtered]" tag inside a number they already read.
-	content := h.styles.HeaderCountShown.Inherit(bar).Render(strconv.Itoa(shown)) +
-		h.styles.HeaderCountTotal.Inherit(bar).Render("/"+strconv.Itoa(total)+" mrs")
+	content := h.renderFilterCount(shown, total)
 
 	dropped := 0
 	for _, s := range h.filterSegments() {
@@ -365,11 +381,7 @@ func (h headerWidget) renderBar(p headerPieces) string {
 			dropped++
 			continue
 		}
-		style := h.styles.HeaderFilterReduce
-		if s.scope {
-			style = h.styles.HeaderFilterScope
-		}
-		content += sep + style.Inherit(bar).Render(s.text)
+		content += sep + h.renderSegment(s)
 	}
 	if dropped > 0 {
 		content += sep + h.styles.HeaderCountTotal.Inherit(bar).Render("+"+strconv.Itoa(dropped))

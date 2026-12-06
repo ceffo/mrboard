@@ -180,6 +180,8 @@ const (
 	labelNotify     = "notify"
 	labelUndraft    = "undraft"
 	labelDown       = "down"
+	labelOpenMR     = "open MR"
+	labelDiff       = "diff"
 	ctxLoad         = "load"
 	ctxSettings     = "settings"
 	keyTab          = "tab"

@@ -451,7 +451,7 @@ func New(
 		board:              newBoardWidget(styles, defaultBoardWidth, defaultBoardHeight-chromeHeight, ir, km),
 		footer:             newFooterWidget(styles, versionw),
 		versionw:           versionw,
-		helpModal:          newHelpModalWidget(styles),
+		helpModal:          newHelpModalWidget(styles, ir),
 		sp:                 newSpinnerWidget(),
 		detail:             newDetailWidget(styles),
 		keys:               keys,
@@ -808,7 +808,7 @@ func (m Model) coreUpdate(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case updateCheckTickMsg, updateCheckResultMsg, selfUpdateRequestedMsg, selfUpdateResultMsg,
 		selfUpdateSucceededMsg, dismissOverlayMsg, toastMsg, loadSettingsChangedMsg,
-		runActionMsg, closeActionsMenuMsg:
+		runActionMsg, closeActionsMenuMsg, closeHelpMsg:
 		return m.handleWidgetMsg(msg)
 
 	case TicketIssueTypeMsg, SprintIssueKeysMsg, TicketDescriptionLinkResultMsg, TicketLinkResultMsg:
@@ -879,7 +879,7 @@ func (m Model) contextStack() []*Context {
 		stack = append(stack, ActionsMenuCtx)
 	}
 	if m.showHelp {
-		stack = append(stack, HelpCtx)
+		stack = append(stack, m.helpModal.context())
 	}
 	if m.quitConfirm != nil {
 		stack = append(stack, ConfirmCtx)
@@ -895,10 +895,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	// The help modal owns all key input while open.
 	if m.showHelp {
-		if DefaultHelpKeyMap.Close.Match(msg) {
-			m.showHelp = false
-		}
-		return m, nil
+		var cmd tea.Cmd
+		m.helpModal, cmd = m.helpModal.Update(msg, m.baseStack())
+		return m, cmd
 	}
 
 	// So does the quit dialog; any key but its two is ignored, q included.
@@ -930,6 +929,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if !captures && !shadowed && DefaultBaseKeyMap.Help.Match(msg) {
 		m.showHelp = true
+		m.helpModal = m.helpModal.opened()
 		return m, nil
 	}
 
@@ -1001,13 +1001,14 @@ func (m Model) openActionsMenu() (tea.Model, tea.Cmd) {
 	})
 }
 
-// runAction runs an action on behalf of a panel that lists actions. It closes
-// the actions menu and dispatches the action's own key to the layer the menu
-// was opened from, exactly as if the user had pressed it there, so the action
-// runs its one implementation, and an action that is turned off answers with
-// its reason like any other key press.
+// runAction runs an action on behalf of a panel that lists actions: the actions
+// menu or the help's Keys tab. It closes both and dispatches the action's own
+// key to the layer they were opened from, exactly as if the user had pressed it
+// there, so the action runs its one implementation, and an action that is
+// turned off answers with its reason like any other key press.
 func (m Model) runAction(msg runActionMsg) (tea.Model, tea.Cmd) {
 	m.actionsMenu = nil
+	m.showHelp = false
 	return m.handleKey(keyPressFor(msg.key))
 }
 
@@ -1475,6 +1476,9 @@ func (m Model) handleWidgetMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.runAction(msg)
 	case closeActionsMenuMsg:
 		m.actionsMenu = nil
+		return m, nil
+	case closeHelpMsg:
+		m.showHelp = false
 		return m, nil
 	case toastMsg:
 		return m, m.toast(msg.spec, msg.text)

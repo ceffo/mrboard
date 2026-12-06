@@ -75,7 +75,7 @@ func TestFooterItemsRespectPriorityAndGroups(t *testing.T) {
 			"group member %q leaked into footer items", it.label)
 	}
 	for _, it := range BoardCtx.footerItems() {
-		assert.False(t, it.label == labelNotify || it.label == "sort" || it.label == "open MR",
+		assert.False(t, it.label == labelNotify || it.label == "sort" || it.label == labelOpenMR,
 			"modal-only action %q leaked into footer items", it.label)
 	}
 	for i := 1; i < len(items); i++ {

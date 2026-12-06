@@ -85,7 +85,7 @@ func TestActionsMenu_RowsShowGroupKeyAndLabel(t *testing.T) {
 	screen := plainScreen(m)
 
 	for _, want := range []string{
-		"open", "o", "open MR", "diff", "copy URL", menuLabelOpenJira,
+		"open", "o", labelOpenMR, labelDiff, "copy URL", menuLabelOpenJira,
 		"review", "reviewers", "notify", "undraft",
 		"filter", "filter by Jira ID", "filter by author",
 	} {
@@ -145,7 +145,7 @@ func TestActionsMenu_EnterRunsTheHighlightedRow(t *testing.T) {
 	m := openMenu(t, menuModel(t, withTicketURL()))
 	desk := fakeDesktop(t)
 	first := menuRows(m.baseStack())[0]
-	require.Equal(t, "open MR", first.label, "the first row is the highlighted one")
+	require.Equal(t, labelOpenMR, first.label, "the first row is the highlighted one")
 
 	m, cmd := pressAndRun(t, m, "enter")
 	m, _ = settle(t, m, cmd)
@@ -218,7 +218,7 @@ func TestActionsMenu_UnavailableRowsAreDimmedWithTheirReason(t *testing.T) {
 	}
 	assert.Contains(t, off, menuLabelOpenJira)
 	assert.Contains(t, off, "notify")
-	assert.NotContains(t, off, "open MR")
+	assert.NotContains(t, off, labelOpenMR)
 }
 
 func TestActionsMenu_RunningAnUnavailableRowToastsItsReason(t *testing.T) {
@@ -293,8 +293,8 @@ func TestActionsMenu_OpensInDetails(t *testing.T) {
 
 	screen := plainScreen(m)
 	assert.Contains(t, screen, "Actions")
-	assert.Contains(t, screen, "open MR")
-	assert.Contains(t, screen, "diff")
+	assert.Contains(t, screen, labelOpenMR)
+	assert.Contains(t, screen, labelDiff)
 	assert.Contains(t, screen, "filter by author")
 }
 
@@ -323,7 +323,7 @@ func TestActionsMenu_OpensInReviewLoad(t *testing.T) {
 	require.NotNil(t, h.m.actionsMenu)
 	screen := h.screen()
 	assert.Contains(t, screen, "Actions")
-	assert.Contains(t, screen, "open MR")
+	assert.Contains(t, screen, labelOpenMR)
 	assert.Contains(t, screen, "filter by author")
 	assert.NotContains(t, screen, "reviewers", "the load view has no reviewer editor to run")
 }
