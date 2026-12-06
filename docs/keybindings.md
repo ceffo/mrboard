@@ -119,6 +119,23 @@ answers to its two keys alone, so `q` and `?` do nothing while it is open. The m
 routes those keys itself and shows the dialog above whatever else is open, leaving the
 overlay underneath untouched.
 
+### Actions menu
+
+`space` opens the actions menu (`ActionsMenuCtx`, `actions_menu.go`) on the board, in
+details and in Review Load, when an MR is selected. Its rows are not listed anywhere:
+an `Action` built with `.InMenu(group)` (`MenuOpen`, `MenuReview`, `MenuFilter`;
+configured commands get `MenuCommands`) is a row, and `menuRows(stack)` collects them from
+the stack the menu was opened from, applying the same shadowing rule as the help modal.
+Unavailable actions stay in, dimmed with their reason.
+
+A row runs by its direct key or by `↵` on the highlighted row. Either emits `runActionMsg`
+with the action's raw key; the root model closes the menu and dispatches that key to the
+layer below through `handleKey`, so an action has one implementation and a turned-off one
+answers with its reason toast. The same message is how any panel that lists actions runs
+one. Row keys must not collide with the menu's own keys (`↑ ↓ ↵ space esc`), which
+`TestActionsMenu_RowKeysNeverCollideWithTheMenusOwnKeys` checks. The design and its
+rationale are in [ADR-0019](adr/0019-key-grammar-and-actions-menu.md).
+
 ### Popup hint lines
 
 A popup's own hint line is rendered from its context, never typed: `renderHints(ctx)`

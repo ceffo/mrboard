@@ -294,7 +294,8 @@ type Model struct {
 	quitConfirm        *confirmWidget // quit dialog; outside the overlay slot so cancelling keeps the layer below
 	diffView           diffViewWidget
 	overlay            overlayRouter
-	showHelp           bool // '?' help modal open
+	actionsMenu        *actionsMenu // 'space' actions menu; non-nil while open, above the layer it was opened from
+	showHelp           bool         // '?' help modal open
 	helpModal          helpModalWidget
 	keys               *BoardKeyMap // points at DefaultBoardKeyMap, shared with BoardCtx
 	detailKeys         DetailKeyMap
@@ -806,7 +807,8 @@ func (m Model) coreUpdate(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleCommandMsg(msg)
 
 	case updateCheckTickMsg, updateCheckResultMsg, selfUpdateRequestedMsg, selfUpdateResultMsg,
-		selfUpdateSucceededMsg, dismissOverlayMsg, toastMsg, loadSettingsChangedMsg:
+		selfUpdateSucceededMsg, dismissOverlayMsg, toastMsg, loadSettingsChangedMsg,
+		runActionMsg, closeActionsMenuMsg:
 		return m.handleWidgetMsg(msg)
 
 	case TicketIssueTypeMsg, SprintIssueKeysMsg, TicketDescriptionLinkResultMsg, TicketLinkResultMsg:
@@ -869,10 +871,13 @@ func (m Model) baseStack() []*Context {
 	return append(stack, BoardCtx, m.customCommands.Context())
 }
 
-// contextStack is baseStack plus the context of the help modal or quit dialog
-// when one is open.
+// contextStack is baseStack plus the context of the actions menu, the help
+// modal or the quit dialog when one is open.
 func (m Model) contextStack() []*Context {
 	stack := m.baseStack()
+	if m.actionsMenu != nil {
+		stack = append(stack, ActionsMenuCtx)
+	}
 	if m.showHelp {
 		stack = append(stack, HelpCtx)
 	}
@@ -908,12 +913,16 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	stack := m.baseStack()
+	if m.actionsMenu != nil {
+		stack = append(stack, ActionsMenuCtx)
+	}
 	top := stack[len(stack)-1]
 	captures := top.ownsKeys()
 
 	// Base-context keys apply unless shadowed by the top context or consumed
 	// by a focused text input or dialog. q asks before quitting, from the board
-	// and from every layer above it; ctrl+c, handled above, never asks.
+	// and from every layer above it, the actions menu included; ctrl+c,
+	// handled above, never asks.
 	shadowed := top != BaseCtx && top.binds(msg.String())
 	if DefaultBaseKeyMap.Quit.Match(msg) && !captures && !shadowed {
 		m.quitConfirm = newQuitConfirmDialog(m.styles, m.confirmKeys)
@@ -922,6 +931,14 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if !captures && !shadowed && DefaultBaseKeyMap.Help.Match(msg) {
 		m.showHelp = true
 		return m, nil
+	}
+
+	// The actions menu answers to its own keys and to the direct key of each
+	// row; nothing below it sees a key.
+	if m.actionsMenu != nil {
+		updated, cmd := m.actionsMenu.Update(msg)
+		m.actionsMenu = updated.(*actionsMenu) //nolint:forcetypeassert // actionsMenu.Update always returns *actionsMenu
+		return m, cmd
 	}
 
 	// A key whose action is turned off explains why instead of doing nothing.
@@ -972,6 +989,28 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m.handleKeyBoard(msg)
 }
 
+// openActionsMenu opens the actions menu on the selected MR, listing what the
+// layer below it can do to that MR. Without a selected MR there is nothing to
+// act on and nothing opens.
+func (m Model) openActionsMenu() (tea.Model, tea.Cmd) {
+	return m.requireFocusedMR("actions menu", func(mr *domain.MergeRequest) (tea.Model, tea.Cmd) {
+		m.actionsMenu = newActionsMenu(
+			m.styles, DefaultActionsMenuKeyMap, fmt.Sprintf("Actions · !%d", mr.IID), menuRows(m.baseStack()),
+		)
+		return m, nil
+	})
+}
+
+// runAction runs an action on behalf of a panel that lists actions. It closes
+// the actions menu and dispatches the action's own key to the layer the menu
+// was opened from, exactly as if the user had pressed it there, so the action
+// runs its one implementation, and an action that is turned off answers with
+// its reason like any other key press.
+func (m Model) runAction(msg runActionMsg) (tea.Model, tea.Cmd) {
+	m.actionsMenu = nil
+	return m.handleKey(keyPressFor(msg.key))
+}
+
 // quit cancels any in-flight fetch and ends the program.
 func (m Model) quit() (tea.Model, tea.Cmd) {
 	if m.fetchCancel != nil {
@@ -999,6 +1038,8 @@ func (m Model) requireFocusedMR(
 // handleKeyDetail handles keys while the detail panel owns focus.
 func (m Model) handleKeyDetail(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
+	case m.detailKeys.Actions.Match(msg):
+		return m.openActionsMenu()
 	case m.detailKeys.TicketOnly.Match(msg):
 		return m.toggleTicketFilter()
 	case m.detailKeys.AuthorOnly.Match(msg):
@@ -1118,6 +1159,8 @@ func (m Model) handleKeyBoard(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		})
 	}
 	switch {
+	case m.keys.Actions.Match(msg):
+		return m.openActionsMenu()
 	case m.keys.Up.Match(msg):
 		m.board.MoveUp()
 		m.updateTicketKey()
@@ -1428,6 +1471,11 @@ func (m Model) handleWidgetMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case dismissOverlayMsg:
 		m.overlay.closeOverlay()
 		return m, nil
+	case runActionMsg:
+		return m.runAction(msg)
+	case closeActionsMenuMsg:
+		m.actionsMenu = nil
+		return m, nil
 	case toastMsg:
 		return m, m.toast(msg.spec, msg.text)
 	case loadSettingsChangedMsg:
@@ -1561,6 +1609,9 @@ func (m Model) View() tea.View {
 
 func (m Model) renderContent() string {
 	screen := m.renderScreen()
+	if m.actionsMenu != nil {
+		screen = m.renderWithOverlay(screen, m.actionsMenu.render())
+	}
 	if m.showHelp {
 		screen = m.renderWithOverlay(screen, m.helpModal.render(m.baseStack()))
 	}
@@ -2257,6 +2308,9 @@ func (m *Model) applyTheme() {
 	}
 	if m.quitConfirm != nil {
 		m.quitConfirm.styles = m.styles
+	}
+	if m.actionsMenu != nil {
+		m.actionsMenu.styles = m.styles
 	}
 }
 

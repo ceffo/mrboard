@@ -1,0 +1,3 @@
+kind: added
+text: Press `space` on the board, in details or in Review Load to list everything you can do to the selected MR, with each action's key, and run one with its key or `↵`.
+keys: [space]
