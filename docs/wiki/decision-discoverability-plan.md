@@ -25,3 +25,19 @@
   is the first tag containing its commit, so CI never commits to `main`.
 
 Related: [q only quits](decision-q-key-quits.md), [delivery workflow](workflow-delivery.md).
+
+## Progress
+
+- **2026-12-05**: #142 delivered as PR #149 (`docs/keybindings-reference.md` generated
+  from `AllContexts()`, guarded by `TestKeybindingReferenceIsUpToDate`).
+- **2026-12-05**: #141 delivered as PR #150. It records the entry format in ADR-0018
+  (`changes/*.yml`, version by first containing tag), so the key-grammar ADR from #144
+  takes the next free number. Building the changelog needs full history and tags; a
+  shallow clone misattributes entries.
+- **2026-12-05**: #140 merged (PR #151, v0.35.0), #152 and #153 (retro follow-ups,
+  PRs #155, #154), #143 merged (PR #156), #144 merged (PR #157). v0.36.0 was the first
+  release whose GitHub release body was built from `changes/*.yml` entries; the release
+  run succeeded and the body matched the local preview.
+- **2026-12-05**: #145 merged (PR #158, v0.37.0): `O` opens the ticket, `J` unbound,
+  undraft menu-only via a synthetic `menu:<label>` key (ADR-0019). #146 merged (PR #159):
+  help has Keys and Legend tabs, and `↵` runs a row through `runActionMsg`.
