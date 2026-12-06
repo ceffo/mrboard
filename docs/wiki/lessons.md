@@ -34,3 +34,12 @@ One dated entry per run that hit friction, with what would have made it easier.
   `goimports.local-prefixes` (pre-existing, not fixed).
 - **2026-12-05**, #153 implementer (PR #154): `agent-tui run` takes no env option; use
   `agent-tui run env VAR=1 script`. Toasts expire before a slow screenshot.
+- **2026-12-05**, #143 implementer (PR #156): goreleaser's snapshot mode skips the
+  changelog step, which is the only reader of `--release-notes`, so snapshots prove
+  nothing about release text; `changelog.disable: true` would publish empty bodies. The
+  orchestrator previewed v0.36.0's notes with a temporary local tag (deleted, never
+  pushed): `just release-notes <tag> <out>` only attributes entries once the tag exists.
+- **2026-12-05**, #144 implementer (PR #157): the test helper `settle` drops
+  second-level commands, so an action dispatched through `runActionMsg` never ran; it
+  added `pressAndRun`. Started before the changelog gate existed but added its entry
+  anyway, from ADR-0018.
