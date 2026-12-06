@@ -131,3 +131,41 @@ func TestNewDemoRejectsAnUnknownFixture(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func TestApplyDemoEnv_NoJiraClearsOnlyTheBoard(t *testing.T) {
+	t.Setenv(demoNoJiraEnv, "1")
+	cfg := config.DemoConfig()
+	want := *config.DemoConfig()
+	want.Jira.BoardID = 0
+
+	applyDemoEnv(cfg)
+
+	assert.Equal(t, want, *cfg)
+	assert.NotEmpty(t, cfg.Jira.InstanceURL, "only the board is cleared, the ticket line keeps its tracker URL")
+}
+
+func TestApplyDemoEnv_LeavesTheConfigAloneWhenUnsetOrFalse(t *testing.T) {
+	for _, value := range []string{"", "0", "false"} {
+		t.Run("value="+value, func(t *testing.T) {
+			t.Setenv(demoNoJiraEnv, value)
+			cfg := config.DemoConfig()
+			want := *config.DemoConfig()
+
+			applyDemoEnv(cfg)
+
+			assert.Equal(t, want, *cfg)
+		})
+	}
+}
+
+func TestNewDemoHonoursTheNoJiraSwitch(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv(demoNoJiraEnv, "1")
+
+	c, err := NewDemo(context.Background(), config.DemoConfig(), "")
+	require.NoError(t, err)
+	t.Cleanup(func() { c.Close(context.Background()) })
+
+	assert.Zero(t, c.Config.Jira.BoardID)
+}

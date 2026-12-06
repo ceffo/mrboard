@@ -10,6 +10,10 @@
 #
 # An optional first argument names the dataset to run against instead of the
 # default one the recording uses: `scripts/demo-tui.sh reviewers`.
+#
+# MRBOARD_DEMO_NO_JIRA=1 clears the demo's Jira board (and nothing else), so the
+# "unavailable because a setting is missing" paths show up. The variable is read
+# by the binary and inherited through the exec below; the PATH scrub leaves it alone.
 cd "$(dirname "$0")/.." || exit 1
 export PATH=/usr/bin:/bin
 args=(--demo)
