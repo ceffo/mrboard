@@ -23,3 +23,8 @@ One dated entry per run that hit friction, with what would have made it easier.
   brief now forbids pressing `o`, `J` or `c` in agent-tui and requires new desktop side
   effects to use the seam. Cause, not workaround: a test-only seam, enforced by
   `TestDesktop_IsTheRecorderInTests`.
+- **2026-12-05**, retro on the #140 session (the first retro run): the `desktop` seam alone
+  is not enough, since nothing stops a new call bypassing it and other packages were
+  unchecked. Pursued as #152 (source-scan test plus a lint ban on real HTTP in tests) and
+  #153 (demo switch without a Jira board, so agent-tui can verify "missing setting"
+  paths). Dropped: a one-off `cd` slip, and BSD `sed` retries.
