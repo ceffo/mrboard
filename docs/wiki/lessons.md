@@ -13,3 +13,13 @@ One dated entry per run that hit friction, with what would have made it easier.
   literals in tests, and a blanket constant substitution also rewrote an expected JSON
   string, breaking a test; reverted those lines. It also edited the justfile with a bare
   `python3` one-off, against the agent rule to use `~/.claude/.venv`.
+- **2026-12-05**, #140 implementer (PR #151): its test `TestAvailableKey_RaisesNoToast`
+  pressed `J` with a fake Jira URL configured, and the test helper executed the returned
+  command, so every `just check` on a Mac opened `jira.example.com` in the owner's real
+  browser (the copy test likewise overwrote the real clipboard). The owner flagged it:
+  "there is an agent trying to open fake jira pages. please don't". Fixed on PR #151 at
+  `ceffo/mrboard@0ffda01`: browser and clipboard calls go through a `desktop` seam
+  (`internal/tui/desktop.go`) that `TestMain` replaces with a recorder. The implementer
+  brief now forbids pressing `o`, `J` or `c` in agent-tui and requires new desktop side
+  effects to use the seam. Cause, not workaround: a test-only seam, enforced by
+  `TestDesktop_IsTheRecorderInTests`.
