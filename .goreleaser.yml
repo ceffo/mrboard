@@ -52,3 +52,11 @@ brews:
                                             shells: [:bash, :zsh, :fish])
     test: |
       system "#{bin}/mrboard", "--version"
+
+# The release notes are the changelog entries for the tag, built before goreleaser
+# runs (`just release-notes`) and passed with --release-notes. That flag replaces
+# goreleaser's commit-list changelog, so none is generated.
+#
+# Do not add `changelog: disable: true` here: it skips the pipe that loads the
+# --release-notes file, and the release would publish with an empty body.
+# See docs/adr/0018-changelog-entries.md.

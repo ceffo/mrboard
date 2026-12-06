@@ -1,0 +1,3 @@
+kind: fixed
+text: 'The automated JIRA back-link footer appended to MR descriptions could turn the description''s last line into a heading, because GitHub-Flavored Markdown treats a `---` line with no blank line before it as a heading underline rather than a separator.'
+version: v0.10.6

@@ -1,0 +1,3 @@
+kind: fixed
+text: 'Reviewers without merge rights were dropped from a card on save and excluded from reviewer search, because member lookups were filtered to maintainer access level.'
+version: v0.10.7

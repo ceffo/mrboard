@@ -1,0 +1,3 @@
+kind: fixed
+text: 'The Homebrew formula no longer passes a redundant argument when generating shell completions, which had regressed completion installation.'
+version: v0.17.1

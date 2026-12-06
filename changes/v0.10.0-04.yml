@@ -1,0 +1,3 @@
+kind: changed
+text: 'Card selection is now keyed by a stable merge-request identity instead of row/column position, so it no longer jumps to a different card when the board reshuffles on refresh.'
+version: v0.10.0

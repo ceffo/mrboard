@@ -32,12 +32,25 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - uses: ./.github/actions/setup-just
+
+      # The notes are the changelog entries whose first containing tag is this
+      # one, so they need the tags and full history the checkout above fetched.
+      # The file lives outside the workspace: goreleaser refuses a dirty tree.
+      # The tooling comes from the tag's own tree, so a tag cut before the
+      # changelog existed cannot be re-released through this workflow.
+      - name: Build the release notes
+        env:
+          # On a tag push `inputs` is empty and the ref is the tag.
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: just release-notes "$TAG" "$RUNNER_TEMP/release-notes.md"
+
       - uses: goreleaser/goreleaser-action@v7
         with:
           # Newest goreleaser within v2. `latest` would follow a future v3 into
           # whatever it changes about publishing, unannounced and mid-release.
           version: "~> v2"
-          args: release --clean
+          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}

@@ -1,0 +1,3 @@
+kind: changed
+text: '`q` now only quits mrboard, after a "Quit mrboard?" confirmation, and the popup hints come from the keymap.'
+version: v0.34.1

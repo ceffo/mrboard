@@ -167,6 +167,12 @@ update_check:
   enabled: false
 ```
 
+## What's new
+
+Each release's notes are on [GitHub Releases](https://github.com/ceffo/mrboard/releases),
+grouped by what was added, changed, fixed, made faster or removed. `just changelog`
+prints the whole history from 0.10 on.
+
 ## Contributing
 
 Build instructions, the architecture docs, and the release process are in

@@ -1,0 +1,3 @@
+kind: fixed
+text: 'Ticket-key matching was case-sensitive in some places and case-normalized in others, so the same JIRA key could be treated as different keys depending on where it was checked (cards, sibling grouping, sprint filter, JIRA/Teams links). All of these now share one canonical key matcher.'
+version: v0.10.3

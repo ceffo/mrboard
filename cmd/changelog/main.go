@@ -28,6 +28,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	dir := fs.String("dir", "changes", "directory holding the entry files")
 	format := fs.String("format", "markdown", "output format: markdown or json")
 	notes := fs.String("notes", "", "print only this release's notes, e.g. v0.35.0")
+	unreleased := fs.Bool("unreleased", false, "print only the notes of entries no release tag contains yet")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -45,10 +46,21 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 
+	if *unreleased {
+		// The Unreleased bucket is the release with the empty version.
+		body, ok := changelog.RenderNotes(releases, "")
+		if !ok {
+			body = "No unreleased entries.\n"
+		}
+		_, err = io.WriteString(out, body)
+		return err
+	}
 	if *notes != "" {
+		// A release can be tagged without entries (a refactor, or a change that opted
+		// out), and it still needs a body.
 		body, ok := changelog.RenderNotes(releases, *notes)
 		if !ok {
-			return fmt.Errorf("no entries for release %s", *notes)
+			body = "No user-facing changes.\n"
 		}
 		_, err = io.WriteString(out, body)
 		return err

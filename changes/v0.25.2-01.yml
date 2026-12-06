@@ -1,0 +1,3 @@
+kind: fixed
+text: 'A refresh that fails no longer empties the board or the review load view: the previous MRs stay on screen and the errors still show.'
+version: v0.25.2

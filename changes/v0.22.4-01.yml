@@ -1,0 +1,3 @@
+kind: fixed
+text: 'Approvers are now read from GitLab''s approval state, so they no longer go missing or stale.'
+version: v0.22.4

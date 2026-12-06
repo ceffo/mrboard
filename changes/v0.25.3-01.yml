@@ -1,0 +1,3 @@
+kind: fixed
+text: '`mrboard fetch` no longer replaces the saved merged-MR snapshot when the fetch had errors.'
+version: v0.25.3

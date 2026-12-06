@@ -1,0 +1,3 @@
+kind: fixed
+text: 'The approver-change ledger is never written as a public note on the MR anymore.'
+version: v0.22.3

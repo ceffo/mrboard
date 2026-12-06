@@ -1,0 +1,3 @@
+kind: added
+text: 'An approver announcement says who gained or lost approval, and whether mrboard''s editor or something else changed the rule.'
+version: v0.28.0

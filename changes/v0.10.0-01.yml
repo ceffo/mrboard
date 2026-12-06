@@ -1,0 +1,3 @@
+kind: added
+text: '`mrboard --demo` runs the board against a built-in fake dataset — no GitLab account, token, or network required, for trying mrboard out or recording demos.'
+version: v0.10.0

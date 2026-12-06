@@ -1,0 +1,3 @@
+kind: fixed
+text: 'Sibling MRs sharing a JIRA key were flagged "approvers differ" whenever their currently-assigned reviewers happened to differ, even when the actual approver rule was identical. The conflict check now compares approver-rule membership directly instead of reviewers.'
+version: v0.10.3

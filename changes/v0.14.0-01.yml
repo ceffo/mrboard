@@ -1,0 +1,3 @@
+kind: added
+text: 'The README now documents how to update mrboard; contributor docs moved to their own page. Releases are now published automatically when a PR merges.'
+version: v0.14.0

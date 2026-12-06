@@ -1,0 +1,3 @@
+kind: changed
+text: 'Consolidated custom-command resolution in the TUI into a single code path.'
+version: v0.10.4

@@ -1,0 +1,3 @@
+kind: added
+text: 'Cards that need your attention get a warning-colored border: you are the author or assignee and a reviewer commented or the MR is ready to merge, or you are a reviewer who has not started or was asked to re-review. Drafts never do.'
+version: v0.20.0

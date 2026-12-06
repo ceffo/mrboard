@@ -1,0 +1,3 @@
+kind: fixed
+text: 'An approver added or removed in the editor no longer also shows up as a redundant plain-reviewer change.'
+version: v0.15.0

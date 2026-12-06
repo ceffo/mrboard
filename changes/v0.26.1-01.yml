@@ -1,0 +1,3 @@
+kind: fixed
+text: 'Saving approvers never changes or removes an approval rule mrboard did not create; approvers locked by other rules show `[•]` with the rule name and cannot be unticked.'
+version: v0.26.1

@@ -1,0 +1,3 @@
+kind: added
+text: 'A keybinding to mark a draft MR as ready (undraft) straight from the board.'
+version: v0.17.0

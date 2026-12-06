@@ -1,0 +1,3 @@
+kind: changed
+text: 'The editor opens and cancels with `a` instead of `v`, which is now free.'
+version: v0.15.0

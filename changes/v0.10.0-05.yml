@@ -1,0 +1,3 @@
+kind: fixed
+text: 'Guarded the fetch cache, fallback budget, and refresh race so a stale snapshot can no longer revert a card''s local, in-progress state.'
+version: v0.10.0

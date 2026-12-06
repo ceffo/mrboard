@@ -1,0 +1,3 @@
+kind: changed
+text: 'Unified the keybinding guard used for focused-MR actions.'
+version: v0.10.4

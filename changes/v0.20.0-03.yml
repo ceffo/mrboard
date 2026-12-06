@@ -1,0 +1,3 @@
+kind: changed
+text: 'My View now shows every MR you authored, are assigned to, or review, so your own MRs no longer vanish while they wait on approvers.'
+version: v0.20.0

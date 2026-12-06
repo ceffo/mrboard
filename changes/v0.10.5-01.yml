@@ -1,0 +1,3 @@
+kind: fixed
+text: 'Sprint-fetch failures during a background refresh used to fail silently; they''re now surfaced as a toast alert.'
+version: v0.10.5

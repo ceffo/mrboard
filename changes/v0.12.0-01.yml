@@ -1,0 +1,3 @@
+kind: changed
+text: 'The hourglass icon and its waiting time now appear only for approvers. Regular reviewers aren''t held to a review SLA, so a not-started one shows no icon and a re-review request keeps its icon without a timer.'
+version: v0.12.0

@@ -1,0 +1,3 @@
+kind: added
+text: 'mrboard now checks for a new release before the board opens and, on an interactive terminal, offers to install it through a confirmation dialog. Declining (or pressing Esc) carries on to the board.'
+version: v0.19.0

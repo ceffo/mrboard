@@ -1,0 +1,3 @@
+kind: fixed
+text: 'Copying an MR URL uses the native system clipboard, so it works in more terminals.'
+version: v0.22.1

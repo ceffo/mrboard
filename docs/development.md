@@ -69,7 +69,16 @@ with:
 just release-preview "feat(tui): add a column"
 # level=minor
 # version=v0.14.0
+# entry_required=yes
+#
+# Release notes:
+#
+# ### Added
+# - …
 ```
+
+It also prints whether the title needs a [changelog entry](#changelog-entries) and the
+entries that release would publish, as its notes.
 
 See [adr/0011](adr/0011-auto-release-on-merge.md) for the full rationale.
 
@@ -90,12 +99,31 @@ writes a version. Entries no tag contains show under **Unreleased**. Print the c
 built from the files in the repo with:
 
 ```bash
-just changelog                      # full changelog as markdown
+just changelog                      # full changelog as markdown, back to 0.10
 just changelog --notes v0.35.0      # one release's notes
+just changelog --unreleased         # entries no release tag contains yet
 just changelog --format json        # the form the binary will bundle
 ```
 
-An invalid entry (unknown kind, empty text) fails with a message naming its file. See
+**The entry is required.** A PR whose title type is `feat`, `fix` or `perf` must add an
+entry file, or its title must contain `[no changelog]`. `refactor`, `chore`, `docs`, `test`,
+`build` and `ci` are exempt. The `Changelog gate` workflow
+(`.github/workflows/changelog-gate.yml`) enforces it on every PR, and re-checks when the
+PR is retitled. It reads the type from `scripts/next-version.sh --needs-entry`, the script
+that owns type → bump, and also fails on any invalid entry (unknown kind, empty text),
+with a message naming its file. Run it locally with
+`just changelog-gate "<title>" origin/main`.
+
+**Release notes.** `release.yml` runs `just release-notes <tag>` and hands the file to
+goreleaser, so a GitHub release's notes are that tag's entries grouped by kind, or
+"No user-facing changes." when it has none. goreleaser's commit-list changelog is off. Any
+workflow that builds the changelog must check out full history and tags: on a shallow
+clone every entry is attributed to the wrong tag.
+
+**`CHANGELOG.md` is gone.** It is not hand-maintained any more; read the
+[GitHub releases](https://github.com/ceffo/mrboard/releases) or run `just changelog`. The
+history from 0.10 on was converted into entries pinned to their release; earlier releases
+remain in git history. Entry files are never deleted. See
 [adr/0018](adr/0018-changelog-entries.md).
 
 ### Epics
@@ -109,7 +137,8 @@ is docs-only, its title still takes that type, so finishing the epic always publ
 
 A PR body has a **What changes for you locally** line (dev commands, ports, tools, local data,
 one-off steps; or "nothing"), a `Closes #n` line, and the `just release-preview` level and version
-for the title. `Check` (`.github/workflows/check.yml`) runs `just check-ci` on every PR, stacked
+for the title. A `feat`, `fix` or `perf` PR also adds its [changelog entry](#changelog-entries).
+`Check` (`.github/workflows/check.yml`) runs `just check-ci` on every PR, stacked
 ones included; run it locally to reproduce.
 
 ## Running the app without real data

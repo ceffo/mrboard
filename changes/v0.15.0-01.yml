@@ -1,0 +1,3 @@
+kind: changed
+text: 'The reviewer/approver editor is easier to read: rows in the sibling panel and batch preview show the MR''s phase icon, and added/removed approvers appear inline as `-@user +@user`, with a details pane below the list.'
+version: v0.15.0

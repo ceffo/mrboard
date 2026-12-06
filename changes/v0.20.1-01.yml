@@ -1,0 +1,3 @@
+kind: fixed
+text: 'Card focus no longer wraps around at the first and last card of a column.'
+version: v0.20.1
