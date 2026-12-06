@@ -89,6 +89,11 @@ keybindings-docs:
 release *args:
   bash scripts/release.sh {{args}}
 
+# prints the full changelog as markdown, built from the entry files in changes/
+# `--format json` prints the form the binary bundles; `--notes vX.Y.Z` one release
+changelog *args:
+  @go run ./cmd/changelog {{args}}
+
 # prints the bump and version merging a PR with this title would release
 release-preview title:
   @bash scripts/next-version.sh --plan "{{title}}"

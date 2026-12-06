@@ -1,0 +1,2 @@
+kind: changed
+text: Release notes are now assembled from one-sentence entries written with each change, instead of from commit subjects.
