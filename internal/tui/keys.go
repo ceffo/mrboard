@@ -53,19 +53,96 @@ var DefaultBaseKeyMap = BaseKeyMap{
 // BaseCtx is the always-on bottom of the context stack.
 var BaseCtx = NewContext("base", "mrboard", &DefaultBaseKeyMap, WithRoot())
 
-// HelpKeyMap holds the keybindings active while the help modal is open.
+// Help actions shared by the help's tabs.
+var (
+	actHelpClose   = Act("? · esc", "close", PriorityPinned, CategoryGeneral, "?", "esc")
+	actHelpNextTab = Act("tab", "next tab", PriorityCore, CategoryView)
+	actHelpPrevTab = Act("shift+tab", "prev tab", PriorityModal, CategoryView)
+	actHelpUp      = Act("↑/k", "up", PriorityCore, CategoryNavigate, "up", "k")
+	actHelpDown    = Act("↓/j", "down", PriorityCore, CategoryNavigate, "down", "j")
+	actHelpRun     = Act("↵", "run", PriorityCore, CategoryAct, "enter")
+)
+
+// HelpKeyMap holds the keybindings of the help's Keys tab while browsing it.
 type HelpKeyMap struct {
-	Close Action
+	Up      Action
+	Down    Action
+	Run     Action
+	Filter  Action
+	NextTab Action
+	PrevTab Action
+	Close   Action
 }
 
-// DefaultHelpKeyMap is the default binding set for the help modal.
+// DefaultHelpKeyMap is the default binding set for the help's Keys tab.
 var DefaultHelpKeyMap = HelpKeyMap{
-	Close: Act("? · esc", "close", PriorityPinned, CategoryGeneral, "?", "esc"),
+	Up:      actHelpUp,
+	Down:    actHelpDown,
+	Run:     actHelpRun,
+	Filter:  Act("/", "filter", PriorityCommon, CategoryView),
+	NextTab: actHelpNextTab,
+	PrevTab: actHelpPrevTab,
+	Close:   actHelpClose,
 }
 
-// HelpCtx sits on top of the stack while the help modal is open; it owns all
-// key input so only its close binding is reachable.
-var HelpCtx = NewContext("help", "Help", &DefaultHelpKeyMap, WithOpenedBy(&DefaultBaseKeyMap.Help))
+// HelpCtx sits on top of the stack while the help's Keys tab is open; it owns
+// all key input, so only its own bindings are reachable.
+var HelpCtx = NewContext("help", "Help", &DefaultHelpKeyMap,
+	WithModal(),
+	WithOpenedBy(&DefaultBaseKeyMap.Help),
+	WithFooterGroup("↑↓", "move", &DefaultHelpKeyMap.Up, &DefaultHelpKeyMap.Down),
+)
+
+// HelpLegendKeyMap holds the keybindings of the help's Legend tab, which only
+// scrolls.
+type HelpLegendKeyMap struct {
+	Up      Action
+	Down    Action
+	NextTab Action
+	PrevTab Action
+	Close   Action
+}
+
+// DefaultHelpLegendKeyMap is the default binding set for the help's Legend tab.
+var DefaultHelpLegendKeyMap = HelpLegendKeyMap{
+	Up:      actHelpUp,
+	Down:    actHelpDown,
+	NextTab: actHelpNextTab,
+	PrevTab: actHelpPrevTab,
+	Close:   actHelpClose,
+}
+
+// HelpLegendCtx sits on top of the stack while the help's Legend tab is open.
+var HelpLegendCtx = NewContext("help-legend", "Help", &DefaultHelpLegendKeyMap,
+	WithModal(),
+	WithOpenedBy(&DefaultBaseKeyMap.Help),
+	WithFooterGroup("↑↓", "scroll", &DefaultHelpLegendKeyMap.Up, &DefaultHelpLegendKeyMap.Down),
+)
+
+// HelpFilterKeyMap holds the keybindings of the Keys tab's filter input.
+// Navigation is arrow-only: j/k and every other printable key, ? included,
+// type into the filter.
+type HelpFilterKeyMap struct {
+	Up    Action
+	Down  Action
+	Run   Action
+	Clear Action
+}
+
+// DefaultHelpFilterKeyMap is the default binding set for the help's filter.
+var DefaultHelpFilterKeyMap = HelpFilterKeyMap{
+	Up:    Act("↑", "up", PriorityCore, CategoryNavigate, "up"),
+	Down:  Act("↓", "down", PriorityCore, CategoryNavigate, "down"),
+	Run:   actHelpRun,
+	Clear: Act("esc", "clear filter", PriorityCore, CategoryGeneral),
+}
+
+// HelpFilterCtx sits on top of the stack while the Keys tab's filter is being
+// typed; it captures text.
+var HelpFilterCtx = NewContext("help-filter", "Help filter", &DefaultHelpFilterKeyMap,
+	WithCapturesText(),
+	WithFooterGroup("↑↓", "move", &DefaultHelpFilterKeyMap.Up, &DefaultHelpFilterKeyMap.Down),
+)
 
 // BoardKeyMap contains all keybindings for board mode.
 //

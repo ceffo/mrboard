@@ -42,6 +42,8 @@ type Styles struct {
 	HelpKey                     lip.Style
 	HelpLabel                   lip.Style
 	HelpUnavailable             lip.Style
+	HelpTab                     lip.Style // an inactive tab name in the help's tab bar
+	HelpTabActive               lip.Style // the selected tab name in the help's tab bar
 	Header                      lip.Style
 	HeaderStats                 lip.Style
 	HeaderTitle                 lip.Style
@@ -144,6 +146,8 @@ func NewStyles(th theme.Theme[ColorKey], isDark bool) Styles {
 		HelpLabel:   lip.NewStyle().Foreground(c(FgHigh)),
 		// HelpUnavailable dims a help row whose action is turned off.
 		HelpUnavailable: lip.NewStyle().Foreground(c(FgLow)),
+		HelpTab:         lip.NewStyle().Foreground(c(FgMedium)).Padding(0, 1),
+		HelpTabActive:   lip.NewStyle().Foreground(c(Accent)).Bold(true).Underline(true).Padding(0, 1),
 		ColumnHeader:    lip.NewStyle().Bold(true).Padding(0, 1),
 		ColumnBorder: lip.NewStyle().
 			Border(lip.RoundedBorder()).BorderForeground(c(Border)),

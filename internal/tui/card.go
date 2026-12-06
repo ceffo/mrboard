@@ -24,6 +24,24 @@ const (
 	detailedMergeStatusMergeable = "mergeable"
 )
 
+// The glyphs a card draws. Every symbol on a card is declared here so the help's
+// Legend can cover it (TestLegend_EveryCardGlyphHasAnEntry), and none is drawn
+// inline (TestLegend_CardDrawsNoGlyphOutsideItsGlyphConstants).
+const (
+	glyphWaiting          = "⏳" // the author owes a reply; a required approver has not started
+	glyphReady            = "✅" // ready to merge
+	glyphCommented        = "💬" // a reviewer left comments
+	glyphReReview         = "🔄" // review was asked for again
+	glyphApproved         = "✓"
+	glyphChangesRequested = "✋" // a reviewer asked for changes
+)
+
+// withWait appends how long a card's person has been waited on to their name:
+// "alex ⏳ 2d".
+func withWait(name, glyph string, d time.Duration) string {
+	return name + " " + glyph + " " + withNBSP(domain.FormatDuration(d))
+}
+
 type cardWidget struct {
 	mr            domain.MergeRequest
 	styles        Styles
@@ -78,11 +96,9 @@ func (c cardWidget) render() string {
 	authorLabel := c.mr.DisplayAssignee()
 	switch {
 	case c.mr.Phase == domain.PhaseNeedsAuthorAction && !c.mr.WaitingSince.IsZero():
-		waitDur := now.Sub(c.mr.WaitingSince)
-		authorLabel += " ⏳ " + withNBSP(domain.FormatDuration(waitDur))
+		authorLabel = withWait(authorLabel, glyphWaiting, now.Sub(c.mr.WaitingSince))
 	case c.mr.Phase == domain.PhaseReadyToMerge && !c.mr.ReadyToMergeSince.IsZero():
-		readyDur := now.Sub(c.mr.ReadyToMergeSince)
-		authorLabel += " ✅ " + withNBSP(domain.FormatDuration(readyDur))
+		authorLabel = withWait(authorLabel, glyphReady, now.Sub(c.mr.ReadyToMergeSince))
 	}
 
 	var openDur time.Duration
@@ -357,15 +373,15 @@ func reviewerIcon(s domain.ReviewerState, isApprover bool) string {
 		if !isApprover {
 			return ""
 		}
-		return "⏳"
+		return glyphWaiting
 	case domain.ReviewerCommented:
-		return "💬"
+		return glyphCommented
 	case domain.ReviewerReReviewRequested:
-		return "🔄"
+		return glyphReReview
 	case domain.ReviewerApproved:
-		return "✓"
+		return glyphApproved
 	case domain.ReviewerRequestedChanges:
-		return "✋"
+		return glyphChangesRequested
 	default:
 		return "?"
 	}

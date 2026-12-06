@@ -79,7 +79,8 @@ func TestHelpSections_ListUnavailableActionsWithTheirReason(t *testing.T) {
 	require.Len(t, sections, 1)
 	require.Len(t, sections[0].entries, 2)
 	assert.Empty(t, sections[0].entries[0].unavailable)
-	assert.Equal(t, helpEntry{key: "b", label: "bravo", unavailable: "needs bravo.setting"}, sections[0].entries[1])
+	assert.Equal(t,
+		helpEntry{key: "b", rawKey: "b", label: "bravo", unavailable: "needs bravo.setting"}, sections[0].entries[1])
 }
 
 func TestFooterAndHints_NeverListUnavailableActions(t *testing.T) {

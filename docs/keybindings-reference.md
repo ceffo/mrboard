@@ -20,9 +20,40 @@ without a Jira board) is still listed.
 
 ## Help (`help`)
 
+Modal dialog: answers to its own keys only; the base context's keys are off.
+
 | Key | Action | Category |
 |---|---|---|
+| `↑/k` | up | Navigate |
+| `↓/j` | down | Navigate |
+| `↵` | run | Act |
+| `/` | filter | View |
+| `tab` | next tab | View |
+| `shift+tab` | prev tab | View |
 | `? · esc` | close | General |
+
+## Help (`help-legend`)
+
+Modal dialog: answers to its own keys only; the base context's keys are off.
+
+| Key | Action | Category |
+|---|---|---|
+| `↑/k` | up | Navigate |
+| `↓/j` | down | Navigate |
+| `tab` | next tab | View |
+| `shift+tab` | prev tab | View |
+| `? · esc` | close | General |
+
+## Help filter (`help-filter`)
+
+Captures text input: printable keys reach the input, so the base context's keys are off.
+
+| Key | Action | Category |
+|---|---|---|
+| `↑` | up | Navigate |
+| `↓` | down | Navigate |
+| `↵` | run | Act |
+| `esc` | clear filter | General |
 
 ## Board (`board`)
 

@@ -1,23 +1,73 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	lip "charm.land/lipgloss/v2"
 )
 
-// helpModalWidget renders the '?' help card: every binding reachable in the
-// current context stack, grouped by category into balanced columns. It is
-// purely presentational — open/close state and key routing live in the root
-// model (via HelpCtx on top of the context stack).
-type helpModalWidget struct {
-	styles Styles
-	width  int // terminal width, used to cap the card size
-	height int
+// helpTab identifies one tab of the '?' help.
+type helpTab int
+
+// Help tabs, in the order the tab bar lists them.
+const (
+	helpTabKeys   helpTab = iota // every key reachable from the current screen
+	helpTabLegend                // what the board's glyphs, colours and header segments mean
+	helpTabCount
+)
+
+func (t helpTab) String() string {
+	switch t {
+	case helpTabKeys:
+		return "Keys"
+	case helpTabLegend:
+		return "Legend"
+	default:
+		return "Other"
+	}
 }
 
-func newHelpModalWidget(styles Styles) helpModalWidget {
-	return helpModalWidget{styles: styles}
+// closeHelpMsg asks the root model to close the help.
+type closeHelpMsg struct{}
+
+func closeHelpCmd() tea.Msg { return closeHelpMsg{} }
+
+const (
+	// helpChromeRows is the card's height outside its body: border, title, tab
+	// bar, filter line, the blank lines and the hint.
+	helpChromeRows = 12
+	// helpMinBodyRows is the fewest body rows the card keeps on a short terminal.
+	helpMinBodyRows = 6
+	// helpCardMargin is the width the card's border, padding and the overlay's
+	// own margin take from the terminal.
+	helpCardMargin = 8
+	// helpKeyGap separates a row's key from its label.
+	helpKeyGap = "  "
+	// unboundedRows is the body height on a terminal whose size is not known yet.
+	unboundedRows = 1 << 30
+)
+
+// helpModalWidget is the '?' help: a tab bar over either the key list or the
+// legend. It owns the tab, the cursor and the filter being typed; whether it is
+// open, and what running a row means, belong to the root model, which hands it
+// the context stack of the layer the help was opened over.
+type helpModalWidget struct {
+	styles       Styles
+	iconResolver IssueTypeIconResolver // resolves the card's issue-type icons for the legend
+	width        int                   // terminal width, used to cap the card size
+	height       int
+
+	tab       helpTab
+	cursor    int    // Keys: index among the rows the filter leaves
+	scroll    int    // Legend: first visible line
+	filter    string // Keys: the filter text
+	filtering bool   // Keys: the filter input has focus
+}
+
+func newHelpModalWidget(styles Styles, iconResolver IssueTypeIconResolver) helpModalWidget {
+	return helpModalWidget{styles: styles, iconResolver: iconResolver}
 }
 
 // SetStyles updates the modal's style set.
@@ -26,78 +76,322 @@ func (h *helpModalWidget) SetStyles(s Styles) { h.styles = s }
 // SetSize records the terminal size used to cap the card dimensions.
 func (h *helpModalWidget) SetSize(w, ht int) { h.width, h.height = w, ht }
 
-const helpColumnGap = 4
+// opened returns the widget as it is when the help is opened: on the Keys tab,
+// at the top, with no filter.
+func (h helpModalWidget) opened() helpModalWidget {
+	h.tab, h.cursor, h.scroll, h.filter, h.filtering = helpTabKeys, 0, 0, "", false
+	return h
+}
+
+// context is the keybinding context of what the help is showing: the filter
+// while it is typed, the Legend tab, or the Keys tab.
+func (h helpModalWidget) context() *Context {
+	switch {
+	case h.tab == helpTabLegend:
+		return HelpLegendCtx
+	case h.filtering:
+		return HelpFilterCtx
+	default:
+		return HelpCtx
+	}
+}
+
+// bodyRows is how many body lines fit on the terminal.
+func (h helpModalWidget) bodyRows() int {
+	if h.height <= 0 {
+		return unboundedRows
+	}
+	return max(h.height-helpChromeRows, helpMinBodyRows)
+}
+
+// Update handles a key press over the layer whose context stack is given
+// (bottom → top, the help's own contexts excluded). Running a row only reports
+// it; the root model closes the help and dispatches the action.
+func (h helpModalWidget) Update(msg tea.Msg, stack []*Context) (helpModalWidget, tea.Cmd) {
+	kMsg, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return h, nil
+	}
+	switch {
+	case h.tab == helpTabLegend:
+		return h.updateLegend(kMsg)
+	case h.filtering:
+		return h.updateFilter(kMsg, stack)
+	default:
+		return h.updateKeys(kMsg, stack)
+	}
+}
+
+// switchTab moves delta tabs along the bar, wrapping at both ends.
+func (h helpModalWidget) switchTab(delta int) helpModalWidget {
+	h.tab = helpTab((int(h.tab) + delta + int(helpTabCount)) % int(helpTabCount))
+	h.scroll = 0
+	return h
+}
+
+func (h helpModalWidget) updateKeys(kMsg tea.KeyPressMsg, stack []*Context) (helpModalWidget, tea.Cmd) {
+	keys := DefaultHelpKeyMap
+	switch {
+	case keys.Close.Match(kMsg):
+		return h, closeHelpCmd
+	case keys.NextTab.Match(kMsg):
+		return h.switchTab(1), nil
+	case keys.PrevTab.Match(kMsg):
+		return h.switchTab(-1), nil
+	case keys.Up.Match(kMsg):
+		return h.moveCursor(-1, stack), nil
+	case keys.Down.Match(kMsg):
+		return h.moveCursor(1, stack), nil
+	case keys.Run.Match(kMsg):
+		return h, h.runCursor(stack)
+	case keys.Filter.Match(kMsg):
+		h.filtering = true
+	}
+	return h, nil
+}
+
+func (h helpModalWidget) updateFilter(kMsg tea.KeyPressMsg, stack []*Context) (helpModalWidget, tea.Cmd) {
+	keys := DefaultHelpFilterKeyMap
+	switch {
+	case keys.Clear.Match(kMsg):
+		h.filter, h.filtering, h.cursor = "", false, 0
+	case keys.Up.Match(kMsg):
+		return h.moveCursor(-1, stack), nil
+	case keys.Down.Match(kMsg):
+		return h.moveCursor(1, stack), nil
+	case keys.Run.Match(kMsg):
+		return h, h.runCursor(stack)
+	case kMsg.Code == tea.KeyBackspace:
+		runes := []rune(h.filter)
+		if len(runes) == 0 {
+			h.filtering = false
+			break
+		}
+		h.filter = string(runes[:len(runes)-1])
+		h.cursor = 0
+	case kMsg.Text != "":
+		h.filter += kMsg.Text
+		h.cursor = 0
+	}
+	return h, nil
+}
+
+func (h helpModalWidget) updateLegend(kMsg tea.KeyPressMsg) (helpModalWidget, tea.Cmd) {
+	keys := DefaultHelpLegendKeyMap
+	last := max(len(h.legendLines())-h.bodyRows(), 0)
+	switch {
+	case keys.Close.Match(kMsg):
+		return h, closeHelpCmd
+	case keys.NextTab.Match(kMsg):
+		return h.switchTab(1), nil
+	case keys.PrevTab.Match(kMsg):
+		return h.switchTab(-1), nil
+	case keys.Up.Match(kMsg):
+		h.scroll = max(h.scroll-1, 0)
+	case keys.Down.Match(kMsg):
+		h.scroll = min(h.scroll+1, last)
+	}
+	return h, nil
+}
+
+// moveCursor moves the Keys cursor by delta rows, staying on a row.
+func (h helpModalWidget) moveCursor(delta int, stack []*Context) helpModalWidget {
+	n := len(h.rows(stack))
+	h.cursor = max(min(h.cursor+delta, n-1), 0)
+	return h
+}
+
+// runCursor reports the highlighted row to the root model. The help's own key
+// is the one row that runs nothing: help is already open.
+func (h helpModalWidget) runCursor(stack []*Context) tea.Cmd {
+	rows := h.rows(stack)
+	if h.cursor >= len(rows) {
+		return nil
+	}
+	raw := rows[h.cursor].rawKey
+	if slices.Contains(DefaultBaseKeyMap.Help.Keys(), raw) {
+		return nil
+	}
+	return runActionCmd(raw)
+}
+
+// sections are the key sections the filter leaves, in display order.
+func (h helpModalWidget) sections(stack []*Context) []helpSection {
+	all := helpSections(stack)
+	if h.filter == "" {
+		return all
+	}
+	query := strings.ToLower(h.filter)
+	var kept []helpSection
+	for _, s := range all {
+		var entries []helpEntry
+		for _, e := range s.entries {
+			if e.matches(query) {
+				entries = append(entries, e)
+			}
+		}
+		if len(entries) > 0 {
+			kept = append(kept, helpSection{title: s.title, entries: entries})
+		}
+	}
+	return kept
+}
+
+// rows are the selectable key rows the filter leaves, in display order: what
+// the cursor indexes.
+func (h helpModalWidget) rows(stack []*Context) []helpEntry {
+	var rows []helpEntry
+	for _, s := range h.sections(stack) {
+		rows = append(rows, s.entries...)
+	}
+	return rows
+}
+
+// matches reports whether the lowercase query occurs in the row's label or key.
+func (e helpEntry) matches(query string) bool {
+	return strings.Contains(strings.ToLower(e.label), query) ||
+		strings.Contains(strings.ToLower(e.key), query) ||
+		strings.Contains(strings.ToLower(e.rawKey), query)
+}
 
 // render builds the centered help card for the given stack (bottom → top,
-// excluding HelpCtx itself). The title names the top context.
+// excluding the help's own contexts). The title names the top context.
 func (h helpModalWidget) render(stack []*Context) string {
+	// The title names the screen the help is over; a context that only adds
+	// bindings to that screen (the configured commands) is not a screen.
 	top := stack[len(stack)-1]
-	sections := helpSections(stack)
-
-	blocks := make([]string, len(sections))
-	for i, s := range sections {
-		blocks[i] = h.renderSection(s)
+	for i := len(stack) - 1; i > 0 && stack[i].footerTransparent; i-- {
+		top = stack[i-1]
 	}
-	columns := h.packColumns(blocks)
-	body := lip.JoinHorizontal(lip.Top, columns...)
 
-	title := h.styles.HelpTitle.Render("Help · " + top.Title())
-	hint := h.styles.PopupHint.Render(closeHint())
-	inner := title + "\n\n" + body + "\n\n" + hint
-	return h.styles.PopupBorder.Render(inner)
-}
-
-// closeHint renders the modal's own dismiss keys, sourced from HelpCtx so the
-// hint can never drift from the actual bindings.
-func closeHint() string {
-	c := DefaultHelpKeyMap.Close
-	return c.Help().Key + " " + c.Help().Desc
-}
-
-// renderSection renders one category block: title plus aligned key/label rows.
-func (h helpModalWidget) renderSection(s helpSection) string {
-	keyW := 0
-	for _, e := range s.entries {
-		if w := lip.Width(e.key); w > keyW {
-			keyW = w
-		}
-	}
 	var b strings.Builder
-	b.WriteString(h.styles.HelpSection.Render(s.title))
-	for _, e := range s.entries {
-		pad := strings.Repeat(" ", keyW-lip.Width(e.key))
-		if e.unavailable != "" {
-			b.WriteString("\n" + h.styles.HelpUnavailable.Render(e.key+pad+"  "+e.label+" · "+e.unavailable))
-			continue
-		}
-		b.WriteString("\n" + h.styles.HelpKey.Render(e.key) + pad + "  " + h.styles.HelpLabel.Render(e.label))
+	b.WriteString(h.styles.HelpTitle.Render("Help · " + top.Title()))
+	b.WriteString("\n")
+	b.WriteString(h.renderTabs())
+	b.WriteString("\n\n")
+	switch h.tab {
+	case helpTabKeys:
+		b.WriteString(h.renderFilterLine())
+		b.WriteString("\n")
+		b.WriteString(strings.Join(h.keysBody(stack), "\n"))
+	case helpTabLegend:
+		b.WriteString(strings.Join(h.legendBody(), "\n"))
+	case helpTabCount:
 	}
-	return b.String()
+	b.WriteString("\n\n")
+	b.WriteString(h.styles.PopupHint.Render(renderHints(h.context())))
+	return h.styles.PopupBorder.Render(b.String())
 }
 
-// packColumns distributes section blocks into up to two columns, greedily
-// assigning each block to the currently shorter column while preserving
-// section order within a column.
-func (h helpModalWidget) packColumns(blocks []string) []string {
-	if len(blocks) <= 1 {
-		return blocks
+// renderTabs draws the tab bar, the selected tab marked.
+func (h helpModalWidget) renderTabs() string {
+	tabs := make([]string, helpTabCount)
+	for t := range helpTabCount {
+		style := h.styles.HelpTab
+		if t == h.tab {
+			style = h.styles.HelpTabActive
+		}
+		tabs[t] = style.Render(t.String())
 	}
-	var left, right []string
-	leftH, rightH := 0, 0
-	for _, b := range blocks {
-		bh := lip.Height(b) + 1 // +1 for the blank line between sections
-		if leftH <= rightH {
-			left = append(left, b)
-			leftH += bh
-		} else {
-			right = append(right, b)
-			rightH += bh
+	return strings.Join(tabs, " ")
+}
+
+// renderFilterLine draws the Keys tab's filter input, empty while it has no focus.
+func (h helpModalWidget) renderFilterLine() string {
+	if !h.filtering {
+		return ""
+	}
+	return h.styles.HelpKey.Render("/") + " " + h.styles.HelpLabel.Render(h.filter) + h.styles.HelpKey.Render("▏")
+}
+
+// maxRowWidth is the widest a row may be before it is cut, 0 for no limit.
+func (h helpModalWidget) maxRowWidth() int {
+	if h.width <= 0 {
+		return 0
+	}
+	return max(h.width-helpCardMargin, 1)
+}
+
+// keysBody draws the Keys tab's rows, grouped by section, windowed around the
+// cursor when the terminal is too short for all of them.
+func (h helpModalWidget) keysBody(stack []*Context) []string {
+	sections := h.sections(stack)
+	if len(sections) == 0 {
+		return []string{h.styles.HelpUnavailable.Render("no key matches “" + h.filter + "”")}
+	}
+	keyW := 0
+	for _, s := range sections {
+		for _, e := range s.entries {
+			keyW = max(keyW, lip.Width(e.key))
 		}
 	}
-	gap := strings.Repeat(" ", helpColumnGap)
-	cols := []string{strings.Join(left, "\n\n")}
-	if len(right) > 0 {
-		cols = append(cols, gap, strings.Join(right, "\n\n"))
+
+	var lines []string
+	cursorLine, idx := 0, 0
+	for i, s := range sections {
+		if i > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, h.styles.HelpSection.Render(s.title))
+		for _, e := range s.entries {
+			if idx == h.cursor {
+				cursorLine = len(lines)
+			}
+			lines = append(lines, h.renderRow(e, keyW, idx == h.cursor))
+			idx++
+		}
 	}
-	return cols
+	rows := h.bodyRows()
+	start := min(max(cursorLine-rows/2, 0), max(len(lines)-rows, 0))
+	return windowLines(lines, start, rows, h.styles)
+}
+
+// renderRow draws one key row: the highlighted one marked, a turned-off action
+// dimmed with the reason it is off.
+func (h helpModalWidget) renderRow(e helpEntry, keyW int, selected bool) string {
+	marker := "  "
+	if selected {
+		marker = "▸ "
+	}
+	label := e.label
+	if e.unavailable != "" {
+		label += " · " + e.unavailable
+	}
+	if limit := h.maxRowWidth(); limit > 0 {
+		label = truncateWidth(label, max(limit-lip.Width(marker)-keyW-lip.Width(helpKeyGap), 1))
+	}
+	pad := strings.Repeat(" ", keyW-lip.Width(e.key))
+	switch {
+	case selected:
+		return h.styles.PopupItemFocused.Render(marker + e.key + pad + helpKeyGap + label)
+	case e.unavailable != "":
+		return h.styles.HelpUnavailable.Render(marker + e.key + pad + helpKeyGap + label)
+	default:
+		return marker + h.styles.HelpKey.Render(e.key) + pad + helpKeyGap + h.styles.HelpLabel.Render(label)
+	}
+}
+
+// windowLines returns the rows lines from start, the first or last replaced by
+// a scroll indicator when more lie beyond.
+func windowLines(lines []string, start, rows int, styles Styles) []string {
+	if len(lines) <= rows {
+		return lines
+	}
+	end := min(start+rows, len(lines))
+	out := slices.Clone(lines[start:end])
+	if start > 0 {
+		out[0] = styles.ScrollIndicator.Render("  ↑ more")
+	}
+	if end < len(lines) {
+		out[len(out)-1] = styles.ScrollIndicator.Render("  ↓ more")
+	}
+	return out
+}
+
+// legendBody draws the Legend tab, scrolled to the reader's position.
+func (h helpModalWidget) legendBody() []string {
+	lines := h.legendLines()
+	rows := h.bodyRows()
+	start := min(h.scroll, max(len(lines)-rows, 0))
+	return windowLines(lines, start, rows, h.styles)
 }

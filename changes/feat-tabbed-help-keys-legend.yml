@@ -1,0 +1,3 @@
+kind: added
+text: The `?` help now has a Keys tab you can filter with `/` and run an action from with `↵`, and a Legend tab explaining the card icons, reviewer colors, attention markers and header filters; switch tabs with `tab`.
+keys: ["/"]
