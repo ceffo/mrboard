@@ -71,6 +71,31 @@ just release-preview "feat(tui): add a column"
 
 See [adr/0011](adr/0011-auto-release-on-merge.md) for the full rationale.
 
+### Changelog entries
+
+A PR that changes what a user sees adds one file, `changes/<branch>.yml` (slashes in the
+branch name become dashes), holding one sentence for a user:
+
+```yaml
+kind: added        # added | changed | fixed | faster | removed
+text: Filter the board by the selected MR's author (`A`) or Jira ID (`I`).
+keys: [A, I]       # optional: key labels this entry introduces
+version: v0.21.0   # optional: pins the release, for backfill only
+```
+
+An entry belongs to the first release tag containing the commit that added it, so nobody
+writes a version. Entries no tag contains show under **Unreleased**. Print the changelog
+built from the files in the repo with:
+
+```bash
+just changelog                      # full changelog as markdown
+just changelog --notes v0.35.0      # one release's notes
+just changelog --format json        # the form the binary will bundle
+```
+
+An invalid entry (unknown kind, empty text) fails with a message naming its file. See
+[adr/0018](adr/0018-changelog-entries.md).
+
 ### Epics
 
 An epic's slices ship with `[skip release]` so a half-built feature does not release on its own.

@@ -1,6 +1,7 @@
 # 0011 — Auto-release on merge
 
-**Status**: Accepted
+**Status**: Accepted. The `CHANGELOG.md` practice it describes is superseded by
+[ADR-0018](0018-changelog-entries.md).
 
 ## Context
 
