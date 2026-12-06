@@ -50,6 +50,7 @@ without a Jira board) is still listed.
 | `u` | update | Act |
 | `U` | undraft | Act |
 | `L` | review load | View |
+| `space` | actions | Act |
 
 ## Review load (`load`)
 
@@ -68,6 +69,7 @@ without a Jira board) is still listed.
 | `tab` | toggle view | View |
 | `I` | filter by Jira ID | View |
 | `A` | filter by author | View |
+| `space` | actions | Act |
 | `L/esc` | board | General |
 
 ## Details (`detail`)
@@ -82,6 +84,7 @@ without a Jira board) is still listed.
 | `d` | diff | Act |
 | `I` | filter by Jira ID | View |
 | `A` | filter by author | View |
+| `space` | actions | Act |
 
 ## Diff (`diff`)
 
@@ -169,3 +172,12 @@ Modal dialog: answers to its own keys only; the base context's keys are off.
 |---|---|---|
 | `↵/y` | confirm | General |
 | `esc/n` | cancel | General |
+
+## Actions (`actions-menu`)
+
+| Key | Action | Category |
+|---|---|---|
+| `↑` | up | Navigate |
+| `↓` | down | Navigate |
+| `↵` | run | Act |
+| `space/esc` | close | General |

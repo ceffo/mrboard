@@ -52,16 +52,55 @@ func (c Category) String() string {
 	}
 }
 
+// MenuGroup places an Action in the actions menu ('space') under the heading
+// that names the intent behind it. The zero value keeps the action out of the
+// menu: navigation, panel keys and anything that does not act on the selected MR.
+type MenuGroup int
+
+// Actions-menu groups, in the order the menu lists them.
+const (
+	MenuNone     MenuGroup = iota // not an action on the selected MR
+	MenuOpen                      // open or copy the MR or its ticket
+	MenuReview                    // change who reviews it, or ask for review
+	MenuFilter                    // narrow the board to the MR's author or ticket
+	MenuCommands                  // user-configured external commands
+)
+
+func (g MenuGroup) String() string {
+	switch g {
+	case MenuOpen:
+		return "open"
+	case MenuReview:
+		return "review"
+	case MenuFilter:
+		return "filter"
+	case MenuCommands:
+		return "commands"
+	default:
+		return ""
+	}
+}
+
 // Action is the single definition of one user-invokable command: its keys,
-// its static help label, its footer priority, and its help-modal category.
-// Dispatch, footer, and help modal all consume the same value.
+// its static help label, its footer priority, its help-modal category and its
+// actions-menu group. Dispatch, footer, help modal and actions menu all
+// consume the same value.
 type Action struct {
 	key.Binding
 	Priority Priority
 	Category Category
+	// Menu lists the action in the actions menu under that group; MenuNone
+	// (the zero value) keeps it out.
+	Menu MenuGroup
 
 	// unavailable is non-nil while the action is turned off; see Disable.
 	unavailable *Unavailable
+}
+
+// InMenu returns the action listed in the actions menu under group.
+func (a Action) InMenu(group MenuGroup) Action {
+	a.Menu = group
+	return a
 }
 
 // UnavailableKind says why an action is turned off.
@@ -377,6 +416,53 @@ func unavailableAction(stack []*Context, rawKey string) (*Action, Unavailable, b
 		}
 	}
 	return nil, Unavailable{}, false
+}
+
+// menuRow is one row of the actions menu. rawKey is the key the root model
+// dispatches to run the action; key is its display form. unavailable is the
+// reason the action is turned off, empty while it is available.
+type menuRow struct {
+	group       MenuGroup
+	key         string
+	rawKey      string
+	label       string
+	unavailable string
+}
+
+// menuRows lists the actions menu's rows for a context stack (bottom → top):
+// every action carrying a menu group, available or not, that a key press would
+// actually reach. It follows the shadowing rule of helpSections, so a
+// configured command that takes over a board key replaces that board action.
+// Rows are grouped in MenuGroup order, and keep stack then declaration order
+// inside a group.
+func menuRows(stack []*Context) []menuRow {
+	perContext := make([][]menuRow, len(stack))
+	claimed := map[string]bool{}
+	for i := len(stack) - 1; i >= 0; i-- {
+		ctx := stack[i]
+		if i < len(stack)-1 && stack[len(stack)-1].ownsKeys() {
+			break
+		}
+		for _, a := range ctx.actions {
+			if a.Menu == MenuNone || slices.ContainsFunc(a.Keys(), func(k string) bool { return claimed[k] }) {
+				continue
+			}
+			off, _ := a.Unavailable()
+			perContext[i] = append(perContext[i], menuRow{
+				group:       a.Menu,
+				key:         a.Help().Key,
+				rawKey:      a.Keys()[0],
+				label:       a.Help().Desc,
+				unavailable: off.Reason,
+			})
+		}
+		for k := range ctx.byKey {
+			claimed[k] = true
+		}
+	}
+	rows := slices.Concat(perContext...)
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].group < rows[j].group })
+	return rows
 }
 
 // helpEntry is one key/label row of the help modal. unavailable is the reason
