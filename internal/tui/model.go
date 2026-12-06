@@ -5,14 +5,12 @@ import (
 	"fmt"
 	"log/slog"
 	"os/exec"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	lip "charm.land/lipgloss/v2"
-	"github.com/atotto/clipboard"
 
 	"github.com/ceffo/toast"
 
@@ -2455,7 +2453,7 @@ func hasReviewerSourceMR(mrs []domain.MergeRequest) bool {
 // over SSH, where the native one would be the remote host's.
 func copyURLCmd(url string) tea.Cmd {
 	native := func() tea.Msg {
-		if err := clipboard.WriteAll(url); err != nil {
+		if err := desktop.WriteClipboard(url); err != nil {
 			slog.Warn("native clipboard write failed", "err", err)
 		}
 		return nil
@@ -2465,14 +2463,8 @@ func copyURLCmd(url string) tea.Cmd {
 
 func openBrowser(url string) tea.Cmd {
 	return func() tea.Msg {
-		var cmd *exec.Cmd
-		if runtime.GOOS == "darwin" {
-			cmd = exec.Command("open", url)
-		} else {
-			cmd = exec.Command("xdg-open", url)
-		}
-		if err := cmd.Start(); err != nil {
-			return nil
+		if err := desktop.OpenURL(url); err != nil {
+			slog.Warn("open in browser failed", "url", url, "err", err)
 		}
 		return nil
 	}

@@ -174,11 +174,14 @@ func TestUnavailableKey_OpenTicketWithoutInstanceURL_NamesTheSetting(t *testing.
 func TestAvailableKey_RaisesNoToast(t *testing.T) {
 	cfg := &config.Config{Jira: config.Jira{InstanceURL: "https://jira.example.com"}}
 	m := unavailModel(t, cfg, "feat(OD-1): change")
+	desk := fakeDesktop(t)
 
 	_, screen := screenAfter(t, m, "J")
 
 	assert.NotContains(t, screen, "no Jira ID")
 	assert.NotContains(t, screen, "jira.instance_url")
+	require.Len(t, desk.opened, 1, "an available action runs")
+	assert.Contains(t, desk.opened[0], "OD-1")
 }
 
 func TestHelp_ShowsUnavailableActionsWithReason(t *testing.T) {
