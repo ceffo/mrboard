@@ -28,3 +28,9 @@ One dated entry per run that hit friction, with what would have made it easier.
   unchecked. Pursued as #152 (source-scan test plus a lint ban on real HTTP in tests) and
   #153 (demo switch without a Jira board, so agent-tui can verify "missing setting"
   paths). Dropped: a one-off `cd` slip, and BSD `sed` retries.
+- **2026-12-05**, #152 implementer (PR #155): `forbidigo` matched nothing with
+  `^net/http\.Get$`; it needs `^http\.(...)$` with `analyze-types: true`. It also found
+  `go tool golangci-lint config verify` already reports an error about
+  `goimports.local-prefixes` (pre-existing, not fixed).
+- **2026-12-05**, #153 implementer (PR #154): `agent-tui run` takes no env option; use
+  `agent-tui run env VAR=1 script`. Toasts expire before a slow screenshot.
