@@ -76,7 +76,11 @@ func newVersionWidget(
 	action *Action,
 	logger *slog.Logger,
 ) *versionWidget {
-	action.SetEnabled(false)
+	if checker == nil {
+		action.Disable(UnavailableByConfig, reasonUpdateCheckOff)
+	} else {
+		action.Disable(UnavailableRightNow, reasonNoUpdate)
+	}
 	return &versionWidget{
 		styles:   styles,
 		version:  version,
@@ -183,7 +187,7 @@ func (w *versionWidget) applyCheckResult(msg updateCheckResultMsg) {
 	}
 	w.available = msg.info.Available
 	w.latest = msg.info.Latest
-	w.action.SetEnabled(msg.info.Available)
+	setAvailability(w.action, msg.info.Available, UnavailableRightNow, reasonNoUpdate)
 }
 
 // selfUpdateCmd suspends mrboard and runs the fixed update command via

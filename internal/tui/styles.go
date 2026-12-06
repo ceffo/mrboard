@@ -41,6 +41,7 @@ type Styles struct {
 	HelpSection                 lip.Style
 	HelpKey                     lip.Style
 	HelpLabel                   lip.Style
+	HelpUnavailable             lip.Style
 	Header                      lip.Style
 	HeaderStats                 lip.Style
 	HeaderTitle                 lip.Style
@@ -137,11 +138,13 @@ func NewStyles(th theme.Theme[ColorKey], isDark bool) Styles {
 			Foreground(c(FgLow)),
 		FooterUpdateBadge: lip.NewStyle().
 			Foreground(c(Danger)).Bold(true),
-		HelpTitle:    lip.NewStyle().Bold(true).Foreground(c(Accent)),
-		HelpSection:  lip.NewStyle().Bold(true).Foreground(c(FgMedium)),
-		HelpKey:      lip.NewStyle().Foreground(c(Accent)),
-		HelpLabel:    lip.NewStyle().Foreground(c(FgHigh)),
-		ColumnHeader: lip.NewStyle().Bold(true).Padding(0, 1),
+		HelpTitle:   lip.NewStyle().Bold(true).Foreground(c(Accent)),
+		HelpSection: lip.NewStyle().Bold(true).Foreground(c(FgMedium)),
+		HelpKey:     lip.NewStyle().Foreground(c(Accent)),
+		HelpLabel:   lip.NewStyle().Foreground(c(FgHigh)),
+		// HelpUnavailable dims a help row whose action is turned off.
+		HelpUnavailable: lip.NewStyle().Foreground(c(FgLow)),
+		ColumnHeader:    lip.NewStyle().Bold(true).Padding(0, 1),
 		ColumnBorder: lip.NewStyle().
 			Border(lip.RoundedBorder()).BorderForeground(c(Border)),
 		ColumnBorderFocused: lip.NewStyle().
