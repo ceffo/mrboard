@@ -510,10 +510,11 @@ const (
 	// overhead outside a tab's body — see canvasSize.
 	settingsFrameChromeWidth  = 4 // border (2) + PopupBorder padding (2)
 	settingsFrameChromeHeight = 6 // border (2) + tab bar (1) + blank (1) + blank (1) + hint (1)
-	// settingsHintText is the footer hint shown under every tab; hoisted to a
-	// const so canvasSize can measure it alongside each tab's body.
-	settingsHintText = "  tab/shift+tab tabs  ↑↓←→ move  space toggle  ^a select/clear all  n names/@ids  ,/esc close"
 )
+
+// settingsHintText is the hint shown under every tab; canvasSize measures it
+// alongside each tab's body.
+func settingsHintText() string { return renderHints(SettingsCtx) }
 
 // settingsWidget is a 4-tab settings panel: General / Filters / Sorting / Theme.
 type settingsWidget struct {
@@ -1199,7 +1200,7 @@ func (w settingsWidget) render() string {
 	var sb strings.Builder
 	sb.WriteString(w.renderTabBar() + "\n\n")
 	sb.WriteString(body)
-	sb.WriteString("\n" + w.styles.PopupHint.Render(settingsHintText))
+	sb.WriteString("\n" + w.styles.PopupHint.Render(settingsHintText()))
 	return w.styles.PopupBorder.Render(sb.String())
 }
 
@@ -1223,7 +1224,7 @@ func (w settingsWidget) canvasSize() (width, height int) {
 			height = bh
 		}
 	}
-	for _, line := range []string{w.renderTabBar(), settingsHintText} {
+	for _, line := range []string{w.renderTabBar(), settingsHintText()} {
 		if lw := lip.Width(line); lw > width {
 			width = lw
 		}

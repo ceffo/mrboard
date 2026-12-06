@@ -249,8 +249,11 @@ func (w *reviewerEditorWidget) Init() tea.Cmd { return nil }
 // Context returns the keybinding context matching the widget's current mode;
 // the search sub-mode captures text so global printable keys reach the query.
 func (w *reviewerEditorWidget) Context() *Context {
-	if w.mode == reviewerEditorModeSearch {
+	switch {
+	case w.mode == reviewerEditorModeSearch:
 		return ReviewerSearchCtx
+	case w.panel == reviewerEditorPanelSiblings:
+		return ReviewerSiblingsCtx
 	}
 	return ReviewerEditorCtx
 }
@@ -530,13 +533,12 @@ func (w *reviewerEditorWidget) saveCmd() tea.Cmd {
 	return makeReviewerWriteCmd(w.baseCtx, w.src, w.mr, w.staged, w.baseline, mrsvc.ReviewerWriteEdit, w.userIDByName)
 }
 
-// Hint lines for the reviewer-list and sibling panels. Kept as consts so the
-// header's gap padding (anchored to the widest one) and each panel's own
-// bottom hint always agree.
-const (
-	reviewerListHint = "  ↑/↓ move  space:approver  d:remove  /:search  T:team  tab:siblings  ↵:save  a/esc:cancel"
-	reviewerSibHint  = "  ↑/↓ move  tab:reviewers  ↵:save  a/esc:cancel"
-)
+// reviewerContentWidth is the width the header's gap padding and the
+// truncated lines anchor to: the widest hint of the list and sibling panels, so
+// they line up whichever panel is showing.
+func reviewerContentWidth() int {
+	return max(lip.Width(renderHints(ReviewerEditorCtx)), lip.Width(renderHints(ReviewerSiblingsCtx)))
+}
 
 func (w *reviewerEditorWidget) render() string {
 	var sb strings.Builder
@@ -544,7 +546,7 @@ func (w *reviewerEditorWidget) render() string {
 	// Line 1: "!IID repoName" (left) — "Edit Reviewers & Approvers" (right)
 	// Width is anchored to the widest hint line so the header lines up
 	// regardless of which panel is showing.
-	contentW := max(lip.Width(reviewerListHint), lip.Width(reviewerSibHint))
+	contentW := reviewerContentWidth()
 	repoName := w.mr.ProjectPath
 	if i := strings.LastIndex(repoName, "/"); i >= 0 {
 		repoName = repoName[i+1:]
@@ -574,7 +576,7 @@ func (w *reviewerEditorWidget) render() string {
 		hint = w.renderSearch(&body)
 	case w.panel == reviewerEditorPanelSiblings:
 		w.renderSiblings(&body)
-		hint = reviewerSibHint
+		hint = renderHints(w.Context())
 	default:
 		hint = w.renderList(&body)
 	}
@@ -642,7 +644,7 @@ func (w *reviewerEditorWidget) renderList(sb *strings.Builder) string {
 	if w.saving {
 		return "  Saving…"
 	}
-	return reviewerListHint
+	return renderHints(w.Context())
 }
 
 // lockedLabel is the suffix of a reviewer row an unmanaged approval rule makes
@@ -678,7 +680,7 @@ func (w *reviewerEditorWidget) otherApproversLine() string {
 		sort.Strings(users)
 		parts[i] = r + ": " + strings.Join(users, ", ")
 	}
-	contentW := max(lip.Width(reviewerListHint), lip.Width(reviewerSibHint))
+	contentW := reviewerContentWidth()
 	return truncateWidth("  🔒 also approvers: "+strings.Join(parts, " · "), contentW)
 }
 
@@ -747,7 +749,7 @@ func (w *reviewerEditorWidget) renderSiblingDetails(sb *strings.Builder) {
 		return
 	}
 	sib := w.siblings[w.sibCursor]
-	contentW := max(lip.Width(reviewerListHint), lip.Width(reviewerSibHint))
+	contentW := reviewerContentWidth()
 	sb.WriteString("\n" + w.styles.PopupItem.Render(truncateWidth(sib.Title, contentW)) + "\n")
 }
 
@@ -803,7 +805,7 @@ func (w *reviewerEditorWidget) renderSearch(sb *strings.Builder) string {
 		}
 	}
 
-	return "  space:select  ↵:add selected  esc:cancel"
+	return renderHints(w.Context())
 }
 
 func (w *reviewerEditorWidget) View() tea.View {

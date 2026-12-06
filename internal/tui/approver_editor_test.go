@@ -726,7 +726,7 @@ func TestReviewerEditorWidget_OtherApproversLine_FitsTheModalWidth(t *testing.T)
 
 	line := w.otherApproversLine()
 	require.NotEmpty(t, line)
-	assert.LessOrEqual(t, lip.Width(line), max(lip.Width(reviewerListHint), lip.Width(reviewerSibHint)),
+	assert.LessOrEqual(t, lip.Width(line), reviewerContentWidth(),
 		"the summary line is truncated to the modal's content width")
 }
 

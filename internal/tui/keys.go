@@ -245,9 +245,9 @@ type SettingsKeyMap struct {
 	PrevTab   Action
 	NextTab   Action
 	Toggle    Action
-	Close     Action
 	Compact   Action // Filters tab only: full name vs. bare @username
 	SelectAll Action // Filters tab list columns only: select all / clear all
+	Close     Action
 }
 
 // DefaultSettingsKeyMap is the default keybinding set for the settings panel.
@@ -303,6 +303,33 @@ var DefaultReviewerEditorKeyMap = ReviewerEditorKeyMap{
 // ReviewerEditorCtx is the reviewer editor (list mode) context.
 var ReviewerEditorCtx = NewContext("reviewer-editor", "Reviewers", &DefaultReviewerEditorKeyMap,
 	WithFooterGroup("↑↓", "move", &DefaultReviewerEditorKeyMap.Up, &DefaultReviewerEditorKeyMap.Down),
+)
+
+// ReviewerSiblingsKeyMap holds keybindings for the reviewer editor's sibling
+// panel, a mode of the editor that answers to a subset of the list's keys: the
+// rest are inert there. Its actions are the list's own, except Tab, which
+// switches back to the reviewers rather than on to the siblings.
+type ReviewerSiblingsKeyMap struct {
+	Up      Action
+	Down    Action
+	Tab     Action
+	Confirm Action
+	Close   Action
+}
+
+// DefaultReviewerSiblingsKeyMap is the default keybinding set for the sibling
+// panel.
+var DefaultReviewerSiblingsKeyMap = ReviewerSiblingsKeyMap{
+	Up:      DefaultReviewerEditorKeyMap.Up,
+	Down:    DefaultReviewerEditorKeyMap.Down,
+	Tab:     Act("tab", "reviewers", PriorityCommon, CategoryNavigate),
+	Confirm: DefaultReviewerEditorKeyMap.Confirm,
+	Close:   DefaultReviewerEditorKeyMap.Close,
+}
+
+// ReviewerSiblingsCtx is the reviewer editor's sibling-panel context.
+var ReviewerSiblingsCtx = NewContext("reviewer-siblings", "Reviewer siblings", &DefaultReviewerSiblingsKeyMap,
+	WithFooterGroup("↑↓", "move", &DefaultReviewerSiblingsKeyMap.Up, &DefaultReviewerSiblingsKeyMap.Down),
 )
 
 // ReviewerSearchKeyMap holds keybindings for the reviewer editor's search
@@ -368,8 +395,9 @@ var DefaultConfirmKeyMap = ConfirmKeyMap{
 	Cancel:  Act("esc/n", "cancel", PriorityCore, CategoryGeneral, "esc", "n"),
 }
 
-// ConfirmCtx is the yes/no dialog context.
-var ConfirmCtx = NewContext("confirm", "Confirm", &DefaultConfirmKeyMap)
+// ConfirmCtx is the yes/no dialog context. The dialog is modal: it answers to
+// its two keys only, so q and ? do nothing while it is open.
+var ConfirmCtx = NewContext("confirm", "Confirm", &DefaultConfirmKeyMap, WithModal())
 
 // CustomCommands owns resolving a keypress to its configured external
 // command end to end (docs/adr/0004-external-command-launcher.md): Context
