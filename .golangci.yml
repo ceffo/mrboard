@@ -6,6 +6,7 @@ linters:
     - dogsled
     - dupl
     - errcheck
+    - forbidigo
     - goconst
     - gocyclo
     - goprintffuncname
@@ -27,6 +28,13 @@ linters:
   settings:
     errcheck:
       check-blank: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^http\.(Get|Head|Post|PostForm|DefaultClient)$
+          msg: >-
+            tests must not reach the network: serve a handler with httptest.NewServer
+            and point the client under test at srv.URL instead
   exclusions:
     generated: lax
     presets:
@@ -34,6 +42,10 @@ linters:
       - legacy
       - std-error-handling
     rules:
+      # forbidigo guards tests only; production code legitimately uses net/http.
+      - linters:
+          - forbidigo
+        path-except: _test\.go
       - linters:
           - dupl
           - errcheck
