@@ -34,3 +34,7 @@ Related: [q only quits](decision-q-key-quits.md), [delivery workflow](workflow-d
   (`changes/*.yml`, version by first containing tag), so the key-grammar ADR from #144
   takes the next free number. Building the changelog needs full history and tags; a
   shallow clone misattributes entries.
+- **2026-12-05**: #140 merged (PR #151, v0.35.0), #152 and #153 (retro follow-ups,
+  PRs #155, #154), #143 merged (PR #156), #144 merged (PR #157). v0.36.0 was the first
+  release whose GitHub release body was built from `changes/*.yml` entries; the release
+  run succeeded and the body matched the local preview.
