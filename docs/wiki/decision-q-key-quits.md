@@ -12,6 +12,9 @@
   layer underneath.
 - Open as of 2026-12-05: `?` is blocked over confirm dialogs, and `q q` is not a fast
   quit. Both are deliberate side effects, surfaced to the owner, not yet decided.
+  *Superseded below.*
+- **2026-12-05**, the owner accepted both as they are ("these are ok"): `?` stays
+  blocked over confirm dialogs, and there is no `q q` fast quit.
 
 Related: [discoverability plan](decision-discoverability-plan.md). The key grammar ADR
 (#144) is expected to record this rule.
