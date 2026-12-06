@@ -77,6 +77,11 @@ preview-card:
 generate:
   go tool mockery
 
+# regenerates docs/keybindings-reference.md from the keymap registry
+# rerun after changing any binding in internal/tui/keys.go; `just test` fails while it is stale
+keybindings-docs:
+  go test ./internal/tui -run TestKeybindingReferenceIsUpToDate -update-keybinding-reference
+
 # bumps version, tags, and pushes to trigger a release
 # no args: interactive prompt (patch|minor|major) with a live version preview
 # with args: forwarded as-is, e.g. `just release patch --force`
