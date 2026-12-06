@@ -16,6 +16,7 @@ import (
 
 	"github.com/ceffo/mrboard/internal/config"
 	"github.com/ceffo/mrboard/internal/domain"
+	"github.com/ceffo/mrboard/internal/domain/changelog"
 	"github.com/ceffo/mrboard/internal/domain/service/mrsvc"
 	"github.com/ceffo/mrboard/internal/domain/service/ticketsvc"
 	"github.com/ceffo/mrboard/internal/domain/service/updatesvc"
@@ -275,6 +276,12 @@ type Options struct {
 	// first (docs/adr/0010-self-update-check.md). nil means no pre-launch
 	// check was performed — the widget checks on its own as before.
 	PrecheckedUpdate *updatesvc.Info
+
+	// Changelog is the release history bundled into the binary, newest first,
+	// Unreleased on top when the build had any. Empty means the build carries
+	// none, and the What's new tab, badge and notices stay out of the way
+	// (docs/adr/0018-changelog-entries.md).
+	Changelog []changelog.Release
 }
 
 // Model is the root Bubble Tea model for mrboard.
@@ -297,6 +304,8 @@ type Model struct {
 	actionsMenu        *actionsMenu // 'space' actions menu; non-nil while open, above the layer it was opened from
 	showHelp           bool         // '?' help modal open
 	helpModal          helpModalWidget
+	news               newsFeed     // the bundled changelog and what in it is unread
+	lastSeen           string       // the persisted last-seen release; only a release build moves it
 	keys               *BoardKeyMap // points at DefaultBoardKeyMap, shared with BoardCtx
 	detailKeys         DetailKeyMap
 	settingsKeys       SettingsKeyMap
@@ -497,6 +506,7 @@ func New(
 			WithQueueDepth(toastQueueDepth),
 	}
 	m.header.SetSort(sortLabel(sf, st.SortDesc))
+	m.applyNewsPlan(planNews(opts.Changelog, version, st.LastSeenVersion, st.Fresh), st)
 
 	// Boot from the cached snapshot, at any age, so the board is interactive
 	// immediately instead of showing stateLoading while the first fetch runs
@@ -530,6 +540,7 @@ func (m Model) Init() tea.Cmd {
 		makeResolveTeamCmd(m.baseCtx, m.src, m.cfg),
 		m.sprintFetchCmd(),
 		m.versionw.Init(),
+		m.newsNoticeCmd(),
 	)
 }
 
@@ -896,7 +907,11 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// The help modal owns all key input while open.
 	if m.showHelp {
 		var cmd tea.Cmd
+		before := m.helpModal.tab
 		m.helpModal, cmd = m.helpModal.Update(msg, m.baseStack())
+		if before == helpTabNews && m.helpModal.tab != helpTabNews {
+			m.markNewsSeen()
+		}
 		return m, cmd
 	}
 
@@ -1479,6 +1494,9 @@ func (m Model) handleWidgetMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case closeHelpMsg:
 		m.showHelp = false
+		if m.helpModal.tab == helpTabNews {
+			m.markNewsSeen()
+		}
 		return m, nil
 	case toastMsg:
 		return m, m.toast(msg.spec, msg.text)
@@ -2481,9 +2499,41 @@ func (m *Model) saveState() {
 		ThemeMode:          m.themeMode,
 		Filter:             m.filter,
 		IncludeReviewerMRs: m.includeReviewerMRs,
+		LastSeenVersion:    m.lastSeen,
 	}); err != nil {
 		m.logger.Error("statestore: save failed", "err", err)
 	}
+}
+
+// applyNewsPlan adopts what the launch decided about the changelog. A seen
+// version to record is written on top of the state as it was loaded, so the
+// session's own overrides (a --theme flag) are not persisted by the way.
+func (m *Model) applyNewsPlan(plan newsPlan, loaded domain.AppState) {
+	m.news = plan.feed
+	m.lastSeen = loaded.LastSeenVersion
+	m.helpModal.SetNews(plan.feed)
+	m.versionw.setNews(plan.feed.hasUnseen())
+	if !plan.record {
+		return
+	}
+	m.lastSeen = plan.seen
+	loaded.LastSeenVersion = plan.seen
+	if err := m.store.Save(loaded); err != nil {
+		m.logger.Error("statestore: save failed", "err", err)
+	}
+}
+
+// markNewsSeen records that the user has read the changelog up to the running
+// release: the badge and the key markers clear, and ? opens on the keys again.
+func (m *Model) markNewsSeen() {
+	if !m.news.hasUnseen() {
+		return
+	}
+	m.news = m.news.markSeen()
+	m.lastSeen = m.news.running
+	m.helpModal.SetNews(m.news)
+	m.versionw.setNews(false)
+	m.saveState()
 }
 
 // saveSnapshot persists the current board data and stamps the age shown in the

@@ -44,6 +44,18 @@ Modal dialog: answers to its own keys only; the base context's keys are off.
 | `shift+tab` | prev tab | View |
 | `? · esc` | close | General |
 
+## Help (`help-news`)
+
+Modal dialog: answers to its own keys only; the base context's keys are off.
+
+| Key | Action | Category |
+|---|---|---|
+| `↑/k` | up | Navigate |
+| `↓/j` | down | Navigate |
+| `tab` | next tab | View |
+| `shift+tab` | prev tab | View |
+| `? · esc` | close | General |
+
 ## Help filter (`help-filter`)
 
 Captures text input: printable keys reach the input, so the base context's keys are off.

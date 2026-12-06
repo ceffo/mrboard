@@ -44,6 +44,7 @@ type versionWidget struct {
 	version   string
 	latest    string
 	available bool
+	news      bool // the changelog has entries the user has not read
 
 	checker  updatesvc.UpdateChecker
 	interval time.Duration
@@ -92,6 +93,9 @@ func newVersionWidget(
 	}
 }
 
+// setNews turns the news badge on or off.
+func (w *versionWidget) setNews(unread bool) { w.news = unread }
+
 // SetStyles updates the widget's style set.
 func (w *versionWidget) SetStyles(s Styles) { w.styles = s }
 
@@ -131,6 +135,9 @@ func (w *versionWidget) View() tea.View { return tea.NewView(w.render()) }
 // version segment is the one part of the footer narrow terminals never drop.
 func (w *versionWidget) render() string {
 	out := w.styles.FooterVersion.Render(w.version)
+	if w.news {
+		out += " " + w.styles.FooterNewsBadge.Render(newsMark)
+	}
 	if !w.available {
 		return out
 	}

@@ -79,14 +79,17 @@ func TestHelp_TabSwitchesToTheLegendAndShiftTabBack(t *testing.T) {
 func TestHelp_TabsWrapAround(t *testing.T) {
 	m := helpOpen(t)
 
-	m = tap(t, m, "tab")
-	m = tap(t, m, "tab")
+	for range int(helpTabCount) {
+		m = tap(t, m, "tab")
+	}
 
-	assert.Contains(t, plainScreen(m), labelOpenMR, "tab from the last tab returns to the first")
+	assert.Equal(t, helpTabKeys, m.helpModal.tab, "tab from the last tab returns to the first")
+	assert.Contains(t, plainScreen(m), labelOpenMR)
 
 	m = tap(t, m, "shift+tab")
 
-	assert.NotContains(t, plainScreen(m), labelOpenMR, "shift+tab from the first tab goes to the last")
+	assert.Equal(t, helpTabNews, m.helpModal.tab, "shift+tab from the first tab goes to the last")
+	assert.NotContains(t, plainScreen(m), labelOpenMR)
 }
 
 func TestHelp_QuestionMarkAndEscCloseFromEveryTab(t *testing.T) {

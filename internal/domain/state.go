@@ -55,6 +55,15 @@ type AppState struct {
 	LoadGroup     string `yaml:"load_group,omitempty"`     // "person" | "jira"
 	LoadSort      string `yaml:"load_sort,omitempty"`      // "person" | "jira" | "size"
 	LoadRemaining bool   `yaml:"load_remaining,omitempty"` // remaining only
+
+	// LastSeenVersion is the newest release whose changelog the user has read, as
+	// a release tag ("v0.38.0"). Optional: a file written before it existed still
+	// loads, and only a plain release build ever writes it.
+	LastSeenVersion string `yaml:"last_seen_version,omitempty"`
+
+	// Fresh is set by the store when it found no state file, which is how a first
+	// run is told from an upgrade. It is never persisted.
+	Fresh bool `yaml:"-"`
 }
 
 // DefaultAppState returns the out-of-box persisted state.

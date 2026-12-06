@@ -1,0 +1,5 @@
+kind: added
+text: >-
+  A What's new tab in the `?` help shows each release's changes offline, with a `✦` on
+  the version and on new keys until you have read them.
+keys: ["?"]

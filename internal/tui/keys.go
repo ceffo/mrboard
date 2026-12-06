@@ -119,6 +119,26 @@ var HelpLegendCtx = NewContext("help-legend", "Help", &DefaultHelpLegendKeyMap,
 	WithFooterGroup("↑↓", "scroll", &DefaultHelpLegendKeyMap.Up, &DefaultHelpLegendKeyMap.Down),
 )
 
+// HelpNewsKeyMap holds the keybindings of the help's What's new tab. Like the
+// Legend it only scrolls, so it shares that tab's bindings.
+type HelpNewsKeyMap = HelpLegendKeyMap
+
+// DefaultHelpNewsKeyMap is the default binding set for the help's What's new tab.
+var DefaultHelpNewsKeyMap = HelpNewsKeyMap{
+	Up:      actHelpUp,
+	Down:    actHelpDown,
+	NextTab: actHelpNextTab,
+	PrevTab: actHelpPrevTab,
+	Close:   actHelpClose,
+}
+
+// HelpNewsCtx sits on top of the stack while the help's What's new tab is open.
+var HelpNewsCtx = NewContext("help-news", "Help", &DefaultHelpNewsKeyMap,
+	WithModal(),
+	WithOpenedBy(&DefaultBaseKeyMap.Help),
+	WithFooterGroup("↑↓", "scroll", &DefaultHelpNewsKeyMap.Up, &DefaultHelpNewsKeyMap.Down),
+)
+
 // HelpFilterKeyMap holds the keybindings of the Keys tab's filter input.
 // Navigation is arrow-only: j/k and every other printable key, ? included,
 // type into the filter.
