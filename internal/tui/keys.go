@@ -502,18 +502,22 @@ var BatchPreviewCtx = NewContext("batch-preview", "Batch preview", &DefaultBatch
 
 // ConfirmKeyMap holds keybindings for the reusable yes/no dialog.
 type ConfirmKeyMap struct {
+	Switch  Action
+	Select  Action
 	Confirm Action
 	Cancel  Action
 }
 
 // DefaultConfirmKeyMap is the default keybinding set for the yes/no dialog.
 var DefaultConfirmKeyMap = ConfirmKeyMap{
-	Confirm: Act("↵/y", "confirm", PriorityCore, CategoryGeneral, "enter", "y"),
+	Switch:  Act("←→/tab", "choose", PriorityCore, CategoryNavigate, "left", "right", "tab", "shift+tab"),
+	Select:  Act("↵", "select", PriorityCore, CategoryGeneral, "enter"),
+	Confirm: Act("y", "confirm", PriorityCore, CategoryGeneral, "y"),
 	Cancel:  Act("esc/n", "cancel", PriorityCore, CategoryGeneral, "esc", "n"),
 }
 
 // ConfirmCtx is the yes/no dialog context. The dialog is modal: it answers to
-// its two keys only, so q and ? do nothing while it is open.
+// its own keys only, so q and ? do nothing while it is open.
 var ConfirmCtx = NewContext("confirm", "Confirm", &DefaultConfirmKeyMap, WithModal())
 
 // ActionsMenuKeyMap holds keybindings for the actions menu. The menu also

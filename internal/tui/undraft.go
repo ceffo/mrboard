@@ -22,8 +22,12 @@ type UndraftResultMsg struct {
 // newUndraftConfirmDialog builds the yes/no dialog offered when the user
 // presses the undraft key on a focused draft MR.
 func newUndraftConfirmDialog(mr domain.MergeRequest, styles Styles, keys ConfirmKeyMap) *confirmWidget {
-	body := fmt.Sprintf("undraft !%d — %s?", mr.IID, mr.Title)
-	return newConfirmWidget("Undraft MR", body, styles, keys, func() tea.Msg {
+	prompt := confirmPrompt{
+		Title:  "Undraft this MR?",
+		Body:   fmt.Sprintf("!%d — %s", mr.IID, mr.Title),
+		Accept: "Undraft",
+	}
+	return newConfirmWidget(prompt, styles, keys, func() tea.Msg {
 		return undraftRequestedMsg{MR: mr}
 	})
 }

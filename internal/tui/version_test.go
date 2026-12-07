@@ -225,7 +225,8 @@ func TestVersionWidget_ConfirmDialog_RunsUpdateOnYes(t *testing.T) {
 }
 
 func TestConfirmWidget_Cancel_DismissesWithoutRunning(t *testing.T) {
-	dlg := newConfirmWidget("t", "b", NewStyles(LoadThemeByName("default"), true), DefaultConfirmKeyMap,
+	dlg := newConfirmWidget(confirmPrompt{Title: "t", Body: "b", Accept: "ok"},
+		NewStyles(LoadThemeByName("default"), true), DefaultConfirmKeyMap,
 		func() tea.Msg { return selfUpdateRequestedMsg{} })
 
 	_, cmd := dlg.Update(tea.KeyPressMsg{Code: tea.KeyEscape})

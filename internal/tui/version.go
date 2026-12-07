@@ -149,8 +149,12 @@ func (w *versionWidget) render() string {
 // confirmDialog builds the yes/no dialog offered when the user presses the
 // update key.
 func (w *versionWidget) confirmDialog(keys ConfirmKeyMap) *confirmWidget {
-	body := fmt.Sprintf("update available: %s → %s\n\nrun `%s`?", w.version, w.latest, selfupdate.Command)
-	return newConfirmWidget("Update mrboard", body, w.styles, keys, func() tea.Msg {
+	prompt := confirmPrompt{
+		Title:  "Update mrboard?",
+		Body:   fmt.Sprintf("%s → %s\n\nruns `%s`", w.version, w.latest, selfupdate.Command),
+		Accept: "Update",
+	}
+	return newConfirmWidget(prompt, w.styles, keys, func() tea.Msg {
 		return selfUpdateRequestedMsg{}
 	})
 }
