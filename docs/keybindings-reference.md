@@ -213,7 +213,9 @@ Modal dialog: answers to its own keys only; the base context's keys are off.
 
 | Key | Action | Category |
 |---|---|---|
-| `↵/y` | confirm | General |
+| `←→/tab` | choose | Navigate |
+| `↵` | select | General |
+| `y` | confirm | General |
 | `esc/n` | cancel | General |
 
 ## Actions (`actions-menu`)

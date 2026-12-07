@@ -915,13 +915,14 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 
-	// So does the quit dialog; any key but its two is ignored, q included.
+	// So does the quit dialog; any key but its own is ignored, q included.
 	if m.quitConfirm != nil {
-		switch {
-		case m.confirmKeys.Confirm.Match(msg):
+		switch m.quitConfirm.answer(msg) {
+		case confirmAccepted:
 			return m.quit()
-		case m.confirmKeys.Cancel.Match(msg):
+		case confirmDeclined:
 			m.quitConfirm = nil
+		case confirmPending:
 		}
 		return m, nil
 	}

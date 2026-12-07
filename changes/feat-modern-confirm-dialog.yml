@@ -1,0 +1,3 @@
+kind: changed
+text: Confirmation dialogs now show two buttons; choose with the arrows or `tab` and press `↵`, or answer directly with `y` or `n`.
+keys: [tab]

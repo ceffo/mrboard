@@ -38,6 +38,9 @@ One rule decides what a key does, and every keymap context follows it.
   character the user may be typing.
 - **`↵` has one meaning per kind of screen**: it saves in an editor and goes deeper when
   navigating.
+- **A confirm dialog is two buttons**, the verb and Cancel (2026-12-07). It opens on the
+  verb, so `q` then `↵` still quits; `←`, `→` and `tab` move the focus and `↵` presses the
+  focused button. `y`, `n` and `esc` answer directly whatever has the focus.
 - **`q` only quits mrboard, behind a "Quit mrboard?" confirmation.** It is never a close or
   back key. `ctrl+c` quits at once from anywhere.
 - **Any action that writes outside mrboard always confirms**: GitLab, Teams and Homebrew

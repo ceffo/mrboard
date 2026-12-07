@@ -116,9 +116,11 @@ between screens.
 close or back key: panels close with their own key or `esc`. `ctrl+c` quits at once from
 anywhere, under the help modal and the confirmation included.
 
-The confirmation is the shared yes/no dialog (`ConfirmCtx`, built with `WithModal()`). It
-answers to its two keys alone, so `q` and `?` do nothing while it is open. The model
-routes those keys itself and shows the dialog above whatever else is open, leaving the
+The confirmation is the shared yes/no dialog (`ConfirmCtx`, built with `WithModal()`):
+two buttons, the verb and Cancel, opening on the verb. `←`, `→` and `tab` move the focus,
+`↵` presses the focused button, and `y`, `n` and `esc` answer directly. It answers to
+those keys alone, so `q` and `?` do nothing while it is open. The model reads the quit
+dialog's answer itself and shows the dialog above whatever else is open, leaving the
 overlay underneath untouched.
 
 ### Actions menu

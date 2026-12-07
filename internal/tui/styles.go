@@ -68,6 +68,11 @@ type Styles struct {
 	PillReReview                lip.Style
 	PillRequestedChanges        lip.Style
 	PopupBorder                 lip.Style
+	ConfirmBorder               lip.Style
+	ConfirmTitle                lip.Style
+	ConfirmBody                 lip.Style
+	ConfirmButton               lip.Style
+	ConfirmButtonFocused        lip.Style
 	PopupDivider                lip.Style
 	PopupHint                   lip.Style
 	PopupItem                   lip.Style
@@ -114,6 +119,8 @@ func NewStyles(th theme.Theme[ColorKey], isDark bool) Styles {
 	c := func(key ColorKey) color.Color {
 		return lip.Color(string(th.Resolve(key, isDark)))
 	}
+
+	confirmButton := lip.NewStyle().Padding(0, 3).Align(lip.Center) //nolint:mnd
 
 	return Styles{
 		Header: lip.NewStyle().
@@ -213,6 +220,14 @@ func NewStyles(th theme.Theme[ColorKey], isDark bool) Styles {
 			Border(lip.RoundedBorder()).
 			BorderForeground(c(Accent)).
 			Padding(0, 1),
+		ConfirmBorder: lip.NewStyle().
+			Border(lip.RoundedBorder()).
+			BorderForeground(c(Accent)).
+			Padding(1, 4), //nolint:mnd
+		ConfirmTitle:         lip.NewStyle().Bold(true).Foreground(c(FgHigh)).Align(lip.Center),
+		ConfirmBody:          lip.NewStyle().Foreground(c(FgMedium)).Align(lip.Center),
+		ConfirmButton:        confirmButton.Foreground(c(FgHigh)).Background(c(BgOverlay)),
+		ConfirmButtonFocused: confirmButton.Bold(true).Foreground(c(BgBase)).Background(c(Accent)),
 		PopupDivider:         lip.NewStyle().Foreground(c(Border)),
 		PopupTitle:           lip.NewStyle().Bold(true).Foreground(c(Accent)),
 		PopupSection:         lip.NewStyle().Bold(true).Foreground(c(FgMedium)),

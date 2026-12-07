@@ -466,3 +466,44 @@ func TestPopups_RenderTheirHintFromTheirContext(t *testing.T) {
 		assert.Contains(t, ansi.Strip(w.render()), renderHints(ReviewerSearchCtx))
 	})
 }
+
+// The dialogs open on the accept button; switching moves ↵ to Cancel, while y
+// stays a direct yes whatever has focus.
+func TestQuitDialog_EnterFollowsTheFocusedButton(t *testing.T) {
+	for _, k := range []tea.KeyPressMsg{
+		{Code: tea.KeyLeft}, {Code: tea.KeyRight}, {Code: tea.KeyTab},
+	} {
+		t.Run(k.String(), func(t *testing.T) {
+			m, _ := boardModel(t)
+			m, _ = press(t, m, keyPress("q"))
+			m, _ = press(t, m, k)
+
+			m, cmd := press(t, m, keyPress("enter"))
+
+			assert.False(t, producesQuit(cmd), "↵ on Cancel must not quit")
+			assert.Nil(t, m.quitConfirm, "↵ on Cancel must close the dialog")
+		})
+	}
+	t.Run("switching twice returns to quit", func(t *testing.T) {
+		m, _ := boardModel(t)
+		m, _ = press(t, m, keyPress("q"))
+		m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyTab})
+		m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyTab})
+
+		_, cmd := press(t, m, keyPress("enter"))
+
+		assert.True(t, producesQuit(cmd))
+	})
+}
+
+func TestNotifyConfirm_EnterOnCancelSendsNothing(t *testing.T) {
+	m, _ := boardModel(t) // the notifier has no expectation: nothing may be sent
+	m, _ = press(t, m, keyPress("n"))
+	require.NotNil(t, m.confirm)
+	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyTab})
+
+	m, cmd := press(t, m, keyPress("enter"))
+	m, _ = settle(t, m, cmd)
+
+	assert.Equal(t, overlayKindNone, m.overlay.active())
+}

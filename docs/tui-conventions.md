@@ -137,7 +137,7 @@ derives the active context stack from its state (`baseStack()`), and `footer.go`
 | `approver_editor.go` | Reviewer/approver editor overlay (`a`) — reads every approval rule, writes only the `approvers_mrboard` rule and never changes another one: required approvers other rules contribute (ADR-0016) show ticked and locked with the rule name (`🔒 <rule>`), and non-reviewer ones on a `🔒 also approvers:` line; also shows a sibling-MR panel (tab) when the MR shares a JIRA key with other open MRs, previewing what applying the edit would add to each. Fixed-height body in every mode |
 | `batch_preview.go` | Per-MR preview screen shown before writing to sibling MRs — siblings start unchecked (opt-in, `ctrl+a` ticks all / none), each row shows its additions-only diff, fixed layout (docs/adr/0008-reviewer-write-use-case.md) |
 | `version.go` | Version widget — footer version segment, release check cadence, update badge + `u` hint, and the self-update run (docs/adr/0010-self-update-check.md) |
-| `confirm.go` | Reusable yes/no dialog — parameterized by title, body, and the message to emit on yes |
+| `confirm.go` | Reusable two-button yes/no dialog — parameterized by title, optional body, accept verb, and the message to emit on yes |
 | `settings_widget.go` | Settings overlay (`,`) — Filters/Sorting/Theme tabs |
 | `overlay_router.go` | `overlayKind` — which exclusive overlay owns key input and rendering focus |
 | `jira_icons.go` | Issue-type icon lookup for JIRA-linked MR titles |
