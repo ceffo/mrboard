@@ -213,7 +213,7 @@ Modal dialog: answers to its own keys only; the base context's keys are off.
 
 | Key | Action | Category |
 |---|---|---|
-| `←→/tab` | choose | Navigate |
+| `←→/hl/tab` | choose | Navigate |
 | `↵` | select | General |
 | `y` | confirm | General |
 | `esc/n` | cancel | General |
@@ -222,7 +222,7 @@ Modal dialog: answers to its own keys only; the base context's keys are off.
 
 | Key | Action | Category |
 |---|---|---|
-| `↑` | up | Navigate |
-| `↓` | down | Navigate |
+| `↑/k` | up | Navigate |
+| `↓/j` | down | Navigate |
 | `↵` | run | Act |
 | `space/esc` | close | General |
