@@ -179,35 +179,6 @@ func (s Styles) newsTag(k changelog.Kind) string {
 	return s.HelpLabel.Render(strings.ToUpper(string(k)))
 }
 
-// newsSummary is a release as one line: "v0.28.0 · 3 new · 2 fixes".
-func newsSummary(r changelog.Release) string {
-	parts := []string{releaseTitle(r)}
-	for _, k := range changelog.Kinds() {
-		n := 0
-		for _, e := range r.Entries {
-			if e.Kind == k {
-				n++
-			}
-		}
-		if n > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", n, kindWord(k, n)))
-		}
-	}
-	return strings.Join(parts, " · ")
-}
-
-func kindWord(k changelog.Kind, n int) string {
-	switch {
-	case k == changelog.Added:
-		return "new"
-	case k == changelog.Fixed && n == 1:
-		return "fix"
-	case k == changelog.Fixed:
-		return "fixes"
-	}
-	return string(k)
-}
-
 func releaseTitle(r changelog.Release) string {
 	if r.Unreleased() {
 		return "Unreleased"
@@ -215,18 +186,9 @@ func releaseTitle(r changelog.Release) string {
 	return r.Version
 }
 
-// expanded reports whether a release shows its entries: an unread one, the
-// Unreleased bucket of a dev build, or, when there is none of those, the newest
-// release, so the tab always has something to read.
-func (f newsFeed) expanded(i int) bool {
-	r := f.releases[i]
-	if f.unseen[r.Version] || r.Unreleased() {
-		return true
-	}
-	return i == 0 && !f.hasUnseen() && !f.releases[0].Unreleased()
-}
-
-// newsLines draws the What's new tab, one string per line, unwindowed.
+// newsLines draws the What's new tab, one string per line, unwindowed. Every
+// release shows its entries: the tab is a fixed-size card that scrolls, so a
+// release folded to a summary line would only hide what the reader opened it for.
 func (h helpModalWidget) newsLines() []string {
 	feed := h.news
 	if len(feed.releases) == 0 {
@@ -242,36 +204,31 @@ func (h helpModalWidget) newsLines() []string {
 		if i > 0 {
 			lines = append(lines, "")
 		}
-		unread := feed.unseen[r.Version]
-		if !feed.expanded(i) {
-			lines = append(lines, newsIndent+h.styles.HelpUnavailable.Render(newsSummary(r)))
-			continue
-		}
-		lines = append(lines, h.releaseHeader(r, unread))
+		lines = append(lines, h.styles.newsReleaseHeader(r, feed.unseen[r.Version]))
 		for _, e := range r.Entries {
-			lines = append(lines, h.entryLines(e, wrap)...)
+			lines = append(lines, h.styles.newsEntryLines(e, wrap)...)
 		}
 	}
 	return lines
 }
 
-// releaseHeader is the line over an expanded release, an unread one marked.
-func (h helpModalWidget) releaseHeader(r changelog.Release, unread bool) string {
+// newsReleaseHeader is the line over an expanded release, an unread one marked.
+func (s Styles) newsReleaseHeader(r changelog.Release, unread bool) string {
 	prefix := newsIndent
 	if unread {
-		prefix = h.styles.NewsMarker.Render(newsMark) + " "
+		prefix = s.NewsMarker.Render(newsMark) + " "
 	}
-	head := h.styles.HelpSection.Render(releaseTitle(r))
+	head := s.HelpSection.Render(releaseTitle(r))
 	if !r.Date.IsZero() {
-		head += h.styles.HelpUnavailable.Render(" · " + r.Date.Format("2006-01-02"))
+		head += s.HelpUnavailable.Render(" · " + r.Date.Format("2006-01-02"))
 	}
 	return prefix + head
 }
 
-// entryLines draws one entry: its tag, then its text wrapped to width columns,
+// newsEntryLines draws one entry: its tag, then its text wrapped to width columns,
 // the continuation lines under the first.
-func (h helpModalWidget) entryLines(e changelog.Entry, width int) []string {
-	tag := h.styles.newsTag(e.Kind)
+func (s Styles) newsEntryLines(e changelog.Entry, width int) []string {
+	tag := s.newsTag(e.Kind)
 	lead := newsIndent + tag + strings.Repeat(" ", newsTagWidth-lip.Width(tag)) + newsTagGap
 	pad := strings.Repeat(" ", lip.Width(lead))
 	wrapped := strings.Split(ansi.Wrap(e.Text, width, ""), "\n")
@@ -279,7 +236,7 @@ func (h helpModalWidget) entryLines(e changelog.Entry, width int) []string {
 	lines := make([]string, len(wrapped))
 	for i, w := range wrapped {
 		var styled string
-		styled, inKey = h.styleEntryText(w, inKey)
+		styled, inKey = s.styleNewsText(w, inKey)
 		if i == 0 {
 			lines[i] = lead + styled
 		} else {
@@ -289,11 +246,11 @@ func (h helpModalWidget) entryLines(e changelog.Entry, width int) []string {
 	return lines
 }
 
-// styleEntryText styles one wrapped line of an entry's text: what sits between
+// styleNewsText styles one wrapped line of an entry's text: what sits between
 // backticks is a key name and gets the help-key style, the rest the label
 // style. inKey says whether the line starts inside a key name; the result says
 // whether the next one does.
-func (h helpModalWidget) styleEntryText(line string, inKey bool) (string, bool) {
+func (s Styles) styleNewsText(line string, inKey bool) (string, bool) {
 	var b strings.Builder
 	for i, seg := range strings.Split(line, newsKeyQuote) {
 		if i > 0 {
@@ -302,18 +259,17 @@ func (h helpModalWidget) styleEntryText(line string, inKey bool) (string, bool) 
 		switch {
 		case seg == "":
 		case inKey:
-			b.WriteString(h.styles.HelpKey.Render(seg))
+			b.WriteString(s.HelpKey.Render(seg))
 		default:
-			b.WriteString(h.styles.HelpLabel.Render(seg))
+			b.WriteString(s.HelpLabel.Render(seg))
 		}
 	}
 	return b.String(), inKey
 }
 
 // newsBody draws the What's new tab, scrolled to the reader's position.
-func (h helpModalWidget) newsBody() []string {
+func (h helpModalWidget) newsBody(rows int) []string {
 	lines := h.newsLines()
-	rows := h.bodyRows()
 	start := min(h.scroll, max(len(lines)-rows, 0))
 	return windowLines(lines, start, rows, h.styles)
 }
@@ -322,4 +278,53 @@ func (h helpModalWidget) newsBody() []string {
 func introducedBy(e helpEntry, newKeys map[string]bool) bool {
 	return len(newKeys) > 0 && (newKeys[e.key] || newKeys[e.rawKey] ||
 		slices.ContainsFunc(strings.Split(e.key, "/"), func(k string) bool { return newKeys[k] }))
+}
+
+// upcomingLines draws what updating would bring: each release's header and
+// entries, wrapped to fit width columns, cut at maxLines (zero or less for no
+// limit) with a last line counting the entries left out. It is the What's new
+// tab's drawing, for releases the reader does not have yet. The cut never
+// lands inside an entry or leaves a release header without an entry under it.
+func (s Styles) upcomingLines(releases []changelog.Release, width, maxLines int) []string {
+	wrap := max(width-lip.Width(newsIndent)-newsTagWidth-lip.Width(newsTagGap), 1)
+	var lines []string
+	var entryOf []int // the entry a line belongs to, -1 for a header or a blank line
+	total := 0
+	for i, r := range releases {
+		if i > 0 {
+			lines, entryOf = append(lines, ""), append(entryOf, -1)
+		}
+		lines, entryOf = append(lines, s.newsReleaseHeader(r, false)), append(entryOf, -1)
+		for _, e := range r.Entries {
+			for _, l := range s.newsEntryLines(e, wrap) {
+				lines, entryOf = append(lines, l), append(entryOf, total)
+			}
+			total++
+		}
+	}
+	if maxLines <= 0 || len(lines) <= maxLines {
+		return lines
+	}
+
+	cut := maxLines - 1 // the last line is the count
+	for cut > 0 && entryOf[cut] >= 0 && entryOf[cut] == entryOf[cut-1] {
+		cut--
+	}
+	for cut > 0 && entryOf[cut-1] < 0 {
+		cut--
+	}
+	shown := 0
+	if cut > 0 {
+		shown = entryOf[cut-1] + 1
+	}
+	more := fmt.Sprintf("… and %d more %s", total-shown, changeWord(total-shown))
+	return append(lines[:cut], s.ScrollIndicator.Render(newsIndent+more))
+}
+
+// changeWord is "change" for one change and "changes" for any other count.
+func changeWord(n int) string {
+	if n == 1 {
+		return "change"
+	}
+	return "changes"
 }

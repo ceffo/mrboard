@@ -35,9 +35,21 @@ renamed to `mrboard auto` in the same change, freeing "update" for this feature.
 
 ## Decision
 
-**Version source.** `GET /repos/ceffo/mrboard/releases/latest` (`pkg/github`), unauthenticated —
-goreleaser already guarantees a GitHub Release exists per tag, so it's authoritative regardless of
-how the user installed mrboard. Comparison uses `github.com/Masterminds/semver/v3`, in
+**Version source.** `GET /repos/ceffo/mrboard/releases` (`pkg/github`, the newest 30 published
+releases, drafts and prereleases skipped), unauthenticated — goreleaser already guarantees a
+GitHub Release exists per tag, so it's authoritative regardless of how the user installed mrboard.
+The latest release is the highest version in that list, not GitHub's `/releases/latest`: the list
+is needed anyway for the notes below, and one request answers both questions.
+
+**The prompts show what the update brings.** A release's GitHub body is its changelog entries,
+rendered by `just release-notes` (ADR-0018). `githubadpt` reads the bodies of every release newer
+than the running build back into entries (`changelog.ParseNotes`) and returns them as
+`updatesvc.Info.Releases`, newest first; a body that does not parse yields no entries rather than
+an error, and a release with none is left out. The in-TUI dialog (`u`) draws them with the What's
+new tab's own styling, under the version arrow, cut at 14 lines with a count of the changes left
+out; the launch prompt (`huh`) prints them as plain lines above its question, cut at 12. The cache
+holds the whole list (tag, date, body), so a cached check lists the changes too. The running
+build's own bundled changelog cannot answer this: it only knows releases up to its own. Comparison uses `github.com/Masterminds/semver/v3`, in
 `githubadpt`, not a hand-rolled parse: version precedence has enough edge cases (prerelease
 ranking especially) that owning the implementation buys nothing. It sits in the adapter rather
 than the port because `internal/domain` — `updatesvc` included — takes no non-stdlib

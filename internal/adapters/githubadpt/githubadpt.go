@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
@@ -15,6 +16,7 @@ import (
 	"github.com/eko/gocache/lib/v4/store"
 	"github.com/spf13/afero"
 
+	"github.com/ceffo/mrboard/internal/domain/changelog"
 	"github.com/ceffo/mrboard/internal/domain/service/updatesvc"
 	"github.com/ceffo/mrboard/pkg/diskstore"
 	pkggithub "github.com/ceffo/mrboard/pkg/github"
@@ -23,10 +25,18 @@ import (
 // releaseClient is the subset of pkg/github.Client used by this adapter.
 // Defined as a local interface so tests can substitute a fake.
 type releaseClient interface {
-	GetLatestRelease(ctx context.Context) (*pkggithub.Release, error)
+	ListReleases(ctx context.Context) ([]pkggithub.Release, error)
 }
 
-const latestTagCacheKey = "latest_release_tag"
+const releasesCacheKey = "releases"
+
+// cachedRelease is one release as the disk cache keeps it: only what a check
+// reads, in plain exported fields so the cache's encoder carries it.
+type cachedRelease struct {
+	Tag       string
+	Published time.Time
+	Body      string
+}
 
 // Config holds adapter-specific settings.
 type Config struct {
@@ -38,9 +48,9 @@ type Config struct {
 	// supply an already-resolved path (e.g. config.XDGCacheDir()); this
 	// package applies no platform-specific defaulting of its own.
 	CacheDir string
-	// TTL is the cache lifetime for the latest-release lookup. Zero or
-	// negative disables caching. Kept long (default 24h): a new mrboard
-	// release ships far less often than JIRA issue-type or sprint changes.
+	// TTL is the cache lifetime for the releases lookup. Zero or negative
+	// disables caching. Kept long (default 24h): a new mrboard release ships
+	// far less often than JIRA issue-type or sprint changes.
 	TTL time.Duration
 }
 
@@ -81,22 +91,26 @@ func (a *GitHubAdapter) CheckForUpdate(
 		return updatesvc.Info{}, nil
 	}
 
-	var cachedTag string
-	if !opts.Force && a.getCache(ctx, &cachedTag) {
-		a.logger.Debug("githubadpt: cache hit", "tag", cachedTag)
-		return compare(current, cachedTag), nil
+	var cached []cachedRelease
+	if !opts.Force && a.getCache(ctx, &cached) {
+		a.logger.Debug("githubadpt: cache hit", "releases", len(cached))
+		return compare(current, cached), nil
 	}
 
-	rel, err := a.client.GetLatestRelease(ctx)
+	releases, err := a.client.ListReleases(ctx)
 	if err != nil {
-		return updatesvc.Info{}, fmt.Errorf("githubadpt: get latest release: %w", err)
+		return updatesvc.Info{}, fmt.Errorf("githubadpt: list releases: %w", err)
 	}
-	if rel == nil {
+	if len(releases) == 0 {
 		return updatesvc.Info{}, nil
 	}
 
-	a.setCache(ctx, rel.TagName)
-	return compare(current, rel.TagName), nil
+	fetched := make([]cachedRelease, len(releases))
+	for i, r := range releases {
+		fetched[i] = cachedRelease{Tag: r.TagName, Published: r.PublishedAt, Body: r.Body}
+	}
+	a.setCache(ctx, fetched)
+	return compare(current, fetched), nil
 }
 
 // releaseVersion parses a running build's version, accepting only a plain
@@ -112,38 +126,62 @@ func releaseVersion(s string) (*semver.Version, bool) {
 	return v, true
 }
 
-// compare reports the update state of a release tag against the running
-// version. A tag semver cannot parse yields the zero Info: an unreadable tag
-// must never be treated as newer, and reporting it as the latest release
-// would misdescribe it to a caller.
-func compare(current *semver.Version, tag string) updatesvc.Info {
-	latest, err := semver.NewVersion(tag)
-	if err != nil {
+// compare reports the update state of the published releases against the
+// running version. A tag semver cannot parse is skipped: an unreadable tag must
+// never be treated as newer, and reporting it as the latest release would
+// misdescribe it to a caller. With no readable tag at all the result is the zero
+// Info.
+func compare(current *semver.Version, releases []cachedRelease) updatesvc.Info {
+	type parsed struct {
+		version *semver.Version
+		release cachedRelease
+	}
+	var readable []parsed
+	for _, r := range releases {
+		if v, err := semver.NewVersion(r.Tag); err == nil {
+			readable = append(readable, parsed{v, r})
+		}
+	}
+	if len(readable) == 0 {
 		return updatesvc.Info{}
 	}
-	return updatesvc.Info{Available: latest.GreaterThan(current), Latest: tag}
+	slices.SortFunc(readable, func(x, y parsed) int { return y.version.Compare(x.version) })
+
+	info := updatesvc.Info{Latest: readable[0].release.Tag, Available: readable[0].version.GreaterThan(current)}
+	for _, p := range readable {
+		if !p.version.GreaterThan(current) {
+			break
+		}
+		entries := changelog.ParseNotes(p.release.Body)
+		if len(entries) == 0 {
+			continue
+		}
+		info.Releases = append(info.Releases, changelog.Release{
+			Version: p.release.Tag, Date: p.release.Published, Entries: entries,
+		})
+	}
+	return info
 }
 
-// getCache reads the cached latest-release tag. A miss, an expired or corrupt
-// entry, and caching disabled via cfg.TTL are all treated the same way:
-// return false so the caller falls back to a live fetch.
-func (a *GitHubAdapter) getCache(ctx context.Context, dest *string) bool {
+// getCache reads the cached releases. A miss, an expired or corrupt entry, and
+// caching disabled via cfg.TTL are all treated the same way: return false so
+// the caller falls back to a live fetch.
+func (a *GitHubAdapter) getCache(ctx context.Context, dest *[]cachedRelease) bool {
 	if a.cfg.TTL <= 0 {
 		return false
 	}
-	_, err := a.cache.Get(ctx, latestTagCacheKey, dest)
+	_, err := a.cache.Get(ctx, releasesCacheKey, dest)
 	return err == nil
 }
 
-// setCache writes the latest-release tag to the disk cache, honoring
-// cfg.TTL. Write failures are logged and otherwise ignored — the caller
-// already has the live value in hand regardless of whether the cache write
-// succeeds.
-func (a *GitHubAdapter) setCache(ctx context.Context, tag string) {
+// setCache writes the releases to the disk cache, honoring cfg.TTL. Write
+// failures are logged and otherwise ignored — the caller already has the live
+// value in hand regardless of whether the cache write succeeds.
+func (a *GitHubAdapter) setCache(ctx context.Context, releases []cachedRelease) {
 	if a.cfg.TTL <= 0 {
 		return
 	}
-	if err := a.cache.Set(ctx, latestTagCacheKey, tag, store.WithExpiration(a.cfg.TTL)); err != nil {
+	if err := a.cache.Set(ctx, releasesCacheKey, releases, store.WithExpiration(a.cfg.TTL)); err != nil {
 		a.logger.Warn("githubadpt: cache write failed", "err", err)
 	}
 }

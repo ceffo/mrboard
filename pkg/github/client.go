@@ -11,12 +11,18 @@ import (
 const (
 	defaultTimeout = 10 * time.Second
 	defaultBaseURL = "https://api.github.com"
+	// releasesPerPage is how many of the newest releases one lookup reads. It is
+	// the whole history a stale install can be behind by; an install further
+	// behind than this still sees the newest ones.
+	releasesPerPage = 30
 )
 
 // Release is a minimal representation of a GitHub release.
 type Release struct {
-	TagName string // e.g. "v0.12.0"
-	HTMLURL string // release page URL
+	TagName     string    // e.g. "v0.12.0"
+	HTMLURL     string    // release page URL
+	Body        string    // the release notes, as markdown
+	PublishedAt time.Time // zero when GitHub reports none
 }
 
 // Client is an unauthenticated GitHub REST API client, limited to the single
@@ -43,10 +49,12 @@ func NewClient(cfg Config) *Client {
 	}
 }
 
-// GetLatestRelease fetches the repository's latest published release.
-// Returns (nil, nil) when the repository has no releases (HTTP 404).
-func (c *Client) GetLatestRelease(ctx context.Context) (*Release, error) {
-	url := fmt.Sprintf("%s/repos/%s/%s/releases/latest", c.baseURL, c.owner, c.repo)
+// ListReleases fetches the repository's newest published releases, newest first
+// as GitHub orders them. Drafts and prereleases are left out: neither is
+// something an install should be offered. Returns an empty list when the
+// repository has no releases (HTTP 404).
+func (c *Client) ListReleases(ctx context.Context) ([]Release, error) {
+	url := fmt.Sprintf("%s/repos/%s/%s/releases?per_page=%d", c.baseURL, c.owner, c.repo, releasesPerPage)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -63,15 +71,28 @@ func (c *Client) GetLatestRelease(ctx context.Context) (*Release, error) {
 		return nil, nil
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("github: get latest release for %s/%s: HTTP %d", c.owner, c.repo, resp.StatusCode)
+		return nil, fmt.Errorf("github: list releases for %s/%s: HTTP %d", c.owner, c.repo, resp.StatusCode)
 	}
 
-	var body struct {
-		TagName string `json:"tag_name"`
-		HTMLURL string `json:"html_url"`
+	var body []struct {
+		TagName     string    `json:"tag_name"`
+		HTMLURL     string    `json:"html_url"`
+		Body        string    `json:"body"`
+		PublishedAt time.Time `json:"published_at"`
+		Draft       bool      `json:"draft"`
+		Prerelease  bool      `json:"prerelease"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return nil, fmt.Errorf("github: decode latest release for %s/%s: %w", c.owner, c.repo, err)
+		return nil, fmt.Errorf("github: decode releases for %s/%s: %w", c.owner, c.repo, err)
 	}
-	return &Release{TagName: body.TagName, HTMLURL: body.HTMLURL}, nil
+	releases := make([]Release, 0, len(body))
+	for _, r := range body {
+		if r.Draft || r.Prerelease {
+			continue
+		}
+		releases = append(releases, Release{
+			TagName: r.TagName, HTMLURL: r.HTMLURL, Body: r.Body, PublishedAt: r.PublishedAt,
+		})
+	}
+	return releases, nil
 }

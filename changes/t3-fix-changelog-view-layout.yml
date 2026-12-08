@@ -1,0 +1,5 @@
+kind: fixed
+text: >-
+  The `?` help keeps one size on every tab so the tab bar stays put, What's new lists every
+  release instead of only the newest, and the update prompts now show what the newer
+  releases bring.

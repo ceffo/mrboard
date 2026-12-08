@@ -264,6 +264,13 @@ the config file.
    vendor — that's display text for a human, not architecture.
    **Before adding a method to a port or a field to the TUI, ask: does this name make sense if we swapped the
    vendor out tomorrow?** If not, it belongs in the adapter, not the port.
+8. **Never move the UI under the user's eyes.** No input — switching a tab or mode, typing a
+   filter, scrolling, toggling — may change the size or position of the part of the UI the eye
+   rests on (a tab bar, a dialog title, the focused row). A widget with several views is as
+   tall and wide as its largest view, capped to the terminal and a fixed maximum, and every
+   view is padded to it. Every new multi-view overlay asserts this with `layoutShape` before and
+   after the input (see `TestHelp_TheCardKeepsItsSizeOnEveryTabAndUnderEveryInput`). Detail in
+   `docs/tui-conventions.md`, "UX rules".
 
 
 ## Engram memory: YOU MUST COMPLY WITH THIS

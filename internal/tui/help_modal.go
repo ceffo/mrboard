@@ -43,6 +43,9 @@ const (
 	helpChromeRows = 12
 	// helpMinBodyRows is the fewest body rows the card keeps on a short terminal.
 	helpMinBodyRows = 6
+	// helpMaxBodyRows is the most body rows the card takes, so the help stays a
+	// card over the board and never fills the screen.
+	helpMaxBodyRows = 18
 	// helpCardMargin is the width the card's border, padding and the overlay's
 	// own margin take from the terminal.
 	helpCardMargin = 8
@@ -61,6 +64,7 @@ type helpModalWidget struct {
 	iconResolver IssueTypeIconResolver // resolves the card's issue-type icons for the legend
 	width        int                   // terminal width, used to cap the card size
 	height       int
+	maxBody      int      // the most body rows the card takes, whatever the terminal allows
 	news         newsFeed // the changelog: the What's new tab, and the keys it marks on the Keys tab
 
 	tab       helpTab
@@ -71,7 +75,7 @@ type helpModalWidget struct {
 }
 
 func newHelpModalWidget(styles Styles, iconResolver IssueTypeIconResolver) helpModalWidget {
-	return helpModalWidget{styles: styles, iconResolver: iconResolver}
+	return helpModalWidget{styles: styles, iconResolver: iconResolver, maxBody: helpMaxBodyRows}
 }
 
 // SetStyles updates the modal's style set.
@@ -116,6 +120,58 @@ func (h helpModalWidget) bodyRows() int {
 	return max(h.height-helpChromeRows, helpMinBodyRows)
 }
 
+// bodyHeight is the height of the body on every tab. The tab bar sits at the top
+// of the card, and a card that changed size under it would move the bar away
+// from the reader's eye as they switch tabs, so all tabs share the height of the
+// tallest one, capped to what the terminal and helpMaxBodyRows allow. The Keys
+// tab counts at its unfiltered length: typing a filter must not shrink the card.
+func (h helpModalWidget) bodyHeight(stack []*Context) int {
+	tallest := max(len(h.unfilteredKeysLines(stack)), len(h.legendLines()), len(h.newsLines()))
+	if h.height <= 0 {
+		return tallest
+	}
+	return min(tallest, h.bodyRows(), h.maxBody)
+}
+
+// bodyWidth is the width of the body on every tab, for the same reason as
+// bodyHeight: the widest line any tab can show, its hint line included.
+func (h helpModalWidget) bodyWidth(stack []*Context) int {
+	width := 0
+	for _, lines := range [][]string{h.unfilteredKeysLines(stack), h.legendLines(), h.newsLines()} {
+		for _, l := range lines {
+			width = max(width, lip.Width(l))
+		}
+	}
+	for _, ctx := range []*Context{HelpCtx, HelpFilterCtx, HelpLegendCtx, HelpNewsCtx} {
+		width = max(width, lip.Width(renderHints(ctx)))
+	}
+	if limit := h.maxRowWidth(); limit > 0 {
+		width = min(width, limit)
+	}
+	return width
+}
+
+// unfilteredKeysLines is the Keys tab's whole body as it is with no filter typed.
+func (h helpModalWidget) unfilteredKeysLines(stack []*Context) []string {
+	h.filter, h.cursor = "", 0
+	lines, _ := h.keysLines(stack)
+	return lines
+}
+
+// padBody makes lines exactly height lines of width columns: a short body is
+// padded with blank lines, so every tab fills the same card.
+func padBody(lines []string, height, width int) []string {
+	out := make([]string, height)
+	for i := range out {
+		line := ""
+		if i < len(lines) {
+			line = lines[i]
+		}
+		out[i] = line + strings.Repeat(" ", max(width-lip.Width(line), 0))
+	}
+	return out
+}
+
 // Update handles a key press over the layer whose context stack is given
 // (bottom → top, the help's own contexts excluded). Running a row only reports
 // it; the root model closes the help and dispatches the action.
@@ -126,9 +182,9 @@ func (h helpModalWidget) Update(msg tea.Msg, stack []*Context) (helpModalWidget,
 	}
 	switch {
 	case h.tab == helpTabLegend:
-		return h.updateScrolling(kMsg, DefaultHelpLegendKeyMap, len(h.legendLines()))
+		return h.updateScrolling(kMsg, DefaultHelpLegendKeyMap, len(h.legendLines()), stack)
 	case h.tab == helpTabNews:
-		return h.updateScrolling(kMsg, DefaultHelpNewsKeyMap, len(h.newsLines()))
+		return h.updateScrolling(kMsg, DefaultHelpNewsKeyMap, len(h.newsLines()), stack)
 	case h.filtering:
 		return h.updateFilter(kMsg, stack)
 	default:
@@ -192,9 +248,9 @@ func (h helpModalWidget) updateFilter(kMsg tea.KeyPressMsg, stack []*Context) (h
 
 // updateScrolling handles a key press on a tab that only scrolls its lines.
 func (h helpModalWidget) updateScrolling(
-	kMsg tea.KeyPressMsg, keys HelpLegendKeyMap, lines int,
+	kMsg tea.KeyPressMsg, keys HelpLegendKeyMap, lines int, stack []*Context,
 ) (helpModalWidget, tea.Cmd) {
-	last := max(lines-h.bodyRows(), 0)
+	last := max(lines-h.bodyHeight(stack), 0)
 	switch {
 	case keys.Close.Match(kMsg):
 		return h, closeHelpCmd
@@ -280,24 +336,33 @@ func (h helpModalWidget) render(stack []*Context) string {
 		top = stack[i-1]
 	}
 
+	height, width := h.bodyHeight(stack), h.bodyWidth(stack)
+	filterLine := ""
+	var body []string
+	switch h.tab {
+	case helpTabKeys:
+		filterLine = h.renderFilterLine()
+		body = h.keysBody(stack)
+	case helpTabLegend:
+		body = h.legendBody(height)
+	case helpTabNews:
+		body = h.newsBody(height)
+	case helpTabCount:
+	}
+
+	hint := renderHints(h.context())
 	var b strings.Builder
 	b.WriteString(h.styles.HelpTitle.Render("Help · " + top.Title()))
 	b.WriteString("\n")
 	b.WriteString(h.renderTabs())
 	b.WriteString("\n\n")
-	switch h.tab {
-	case helpTabKeys:
-		b.WriteString(h.renderFilterLine())
-		b.WriteString("\n")
-		b.WriteString(strings.Join(h.keysBody(stack), "\n"))
-	case helpTabLegend:
-		b.WriteString(strings.Join(h.legendBody(), "\n"))
-	case helpTabNews:
-		b.WriteString(strings.Join(h.newsBody(), "\n"))
-	case helpTabCount:
-	}
+	// The filter line takes its row on every tab, so the body starts at the same
+	// place on each.
+	b.WriteString(filterLine)
+	b.WriteString("\n")
+	b.WriteString(strings.Join(padBody(body, height, width), "\n"))
 	b.WriteString("\n\n")
-	b.WriteString(h.styles.PopupHint.Render(renderHints(h.context())))
+	b.WriteString(h.styles.PopupHint.Render(hint) + strings.Repeat(" ", max(width-lip.Width(hint), 0)))
 	return h.styles.PopupBorder.Render(b.String())
 }
 
@@ -333,9 +398,17 @@ func (h helpModalWidget) maxRowWidth() int {
 // keysBody draws the Keys tab's rows, grouped by section, windowed around the
 // cursor when the terminal is too short for all of them.
 func (h helpModalWidget) keysBody(stack []*Context) []string {
+	lines, cursorLine := h.keysLines(stack)
+	rows := h.bodyHeight(stack)
+	start := min(max(cursorLine-rows/2, 0), max(len(lines)-rows, 0))
+	return windowLines(lines, start, rows, h.styles)
+}
+
+// keysLines draws the Keys tab's whole body and reports the line the cursor is on.
+func (h helpModalWidget) keysLines(stack []*Context) (lines []string, cursorLine int) {
 	sections := h.sections(stack)
 	if len(sections) == 0 {
-		return []string{h.styles.HelpUnavailable.Render("no key matches “" + h.filter + "”")}
+		return []string{h.styles.HelpUnavailable.Render("no key matches “" + h.filter + "”")}, 0
 	}
 	keyW := 0
 	for _, s := range sections {
@@ -345,8 +418,7 @@ func (h helpModalWidget) keysBody(stack []*Context) []string {
 	}
 
 	newKeys := h.news.newKeys
-	var lines []string
-	cursorLine, idx := 0, 0
+	idx := 0
 	for i, s := range sections {
 		if i > 0 {
 			lines = append(lines, "")
@@ -360,9 +432,7 @@ func (h helpModalWidget) keysBody(stack []*Context) []string {
 			idx++
 		}
 	}
-	rows := h.bodyRows()
-	start := min(max(cursorLine-rows/2, 0), max(len(lines)-rows, 0))
-	return windowLines(lines, start, rows, h.styles)
+	return lines, cursorLine
 }
 
 // renderRow draws one key row: the highlighted one marked, a turned-off action
@@ -414,9 +484,8 @@ func windowLines(lines []string, start, rows int, styles Styles) []string {
 }
 
 // legendBody draws the Legend tab, scrolled to the reader's position.
-func (h helpModalWidget) legendBody() []string {
+func (h helpModalWidget) legendBody(rows int) []string {
 	lines := h.legendLines()
-	rows := h.bodyRows()
 	start := min(h.scroll, max(len(lines)-rows, 0))
 	return windowLines(lines, start, rows, h.styles)
 }
