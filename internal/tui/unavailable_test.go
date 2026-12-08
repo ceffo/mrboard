@@ -186,7 +186,7 @@ func TestAvailableKey_RaisesNoToast(t *testing.T) {
 }
 
 func TestHelp_ShowsUnavailableActionsWithReason(t *testing.T) {
-	m := unavailModel(t, &config.Config{}, "feat(OD-1): change")
+	m := uncapHelp(unavailModel(t, &config.Config{}, "feat(OD-1): change"))
 
 	_, screen := screenAfter(t, m, "?")
 

@@ -10,9 +10,15 @@ import (
 
 	"charm.land/huh/v2"
 
+	"github.com/ceffo/mrboard/internal/domain/changelog"
 	"github.com/ceffo/mrboard/internal/domain/service/updatesvc"
 	"github.com/ceffo/mrboard/internal/selfupdate"
 )
+
+// updateNotesMaxLines is the most lines of release notes the launch prompt
+// shows above its question, so a long upgrade path never pushes the question
+// off a short terminal.
+const updateNotesMaxLines = 12
 
 // runSelfUpdate backs `mrboard --update`: check for a newer release and, if
 // there is one, run the upgrade. The check is forced past the cache — the
@@ -72,7 +78,7 @@ func runUpgrade(out io.Writer) error {
 // `mrboard --update` is.
 func checkAndOfferUpdate(
 	ctx context.Context, checker updatesvc.UpdateChecker, version string, interactive bool,
-	confirm func(version, latest string) bool, out io.Writer, logger *slog.Logger,
+	confirm func(version string, info updatesvc.Info) bool, out io.Writer, logger *slog.Logger,
 ) (updatesvc.Info, bool) {
 	if checker == nil || version == selfupdate.DevVersion {
 		return updatesvc.Info{}, false
@@ -87,7 +93,7 @@ func checkAndOfferUpdate(
 		return info, false
 	}
 
-	if !confirm(version, info.Latest) {
+	if !confirm(version, info) {
 		return info, false
 	}
 
@@ -101,9 +107,9 @@ func checkAndOfferUpdate(
 // confirmUpdate shows huh's interactive Yes/No dialog offering to install the
 // available update. Cancelling (Esc/Ctrl-C, huh.ErrUserAborted) counts as
 // declining, same as answering no.
-func confirmUpdate(version, latest string) bool {
+func confirmUpdate(version string, info updatesvc.Info) bool {
 	var yes bool
-	if err := updateConfirmField(version, latest).Value(&yes).Run(); err != nil {
+	if err := updateConfirmField(version, info).Value(&yes).Run(); err != nil {
 		return false
 	}
 	return yes
@@ -112,10 +118,20 @@ func confirmUpdate(version, latest string) bool {
 // updateConfirmField builds the confirm prompt offering to install an
 // update. Split out from confirmUpdate so its wording and default can be
 // verified deterministically (Confirm.RunAccessible) without a real terminal.
-func updateConfirmField(version, latest string) *huh.Confirm {
+func updateConfirmField(version string, info updatesvc.Info) *huh.Confirm {
 	return huh.NewConfirm().
-		Title(fmt.Sprintf("mrboard %s → %s is available", version, latest)).
-		Description(fmt.Sprintf("Run `%s`?", selfupdate.Command)).
+		Title(fmt.Sprintf("mrboard %s → %s is available", version, info.Latest)).
+		Description(updatePromptDescription(info)).
 		Affirmative("Update").
 		Negative("Not now")
+}
+
+// updatePromptDescription is the text under the prompt's title: what the newer
+// releases bring, when they are known, then the question.
+func updatePromptDescription(info updatesvc.Info) string {
+	question := fmt.Sprintf("Run `%s`?", selfupdate.Command)
+	if len(info.Releases) == 0 {
+		return question
+	}
+	return changelog.RenderPlain(info.Releases, updateNotesMaxLines) + "\n\n" + question
 }

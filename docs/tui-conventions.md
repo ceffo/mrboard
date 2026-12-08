@@ -341,9 +341,15 @@ and the old card stays (ADR-0004 "Refresh on return"). Detached commands refresh
 - Refresh (`r`) shows the spinner overlay; board is not interactive while loading
 - If the focused card is removed after a refresh, focus moves to the card above it (or the column header if empty)
 - Error messages are shown inline below the board, not as a modal
-- **Never move what the user is looking at because of their own input.** Toggling a checkbox,
-  switching a panel, removing a row or typing in a search changes the content of the widget, not its
-  size or the position of anything else. Concretely, in the reviewer editor and the batch preview:
+- **Never move what the user is looking at because of their own input.** This holds for every
+  overlay, dialog, tab bar and panel, not only the ones named below. Toggling a checkbox,
+  switching a tab or a panel, removing a row, typing a filter or scrolling changes the content of
+  the widget, not its size or the position of anything else, and above all not the position of the
+  part the eye rests on while the user acts: the tab headers of a tabbed card, the title of a
+  dialog, the focused row. A widget with several views (tabs, modes) is as tall and as wide as its
+  largest view, capped to the terminal and to a fixed maximum so it stays a card over the board,
+  and every view is padded to that size. Concretely, in the reviewer editor and the batch preview,
+  and in the help card (`help_modal.go`: `bodyHeight`, `bodyWidth`, `padBody`):
   every mode renders to the same number of lines (pad the body, don't let it shrink); a row that
   can show extra information (a diff) always shows it and only restyles it when its state changes;
   variable text goes in a fixed-width slot (truncate and pad) and every line is padded to the

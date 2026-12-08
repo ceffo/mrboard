@@ -25,6 +25,9 @@ const (
 	newsV038 = "v0.38.0"
 	// newsBadge is the news marker, on the version widget, release headers and key rows.
 	newsBadge = "✦"
+	// Entry texts of the fixture the assertions read back off the screen.
+	newsFlickerText = "Cards no longer flicker."
+	newsRefreshText = "Refresh is quicker."
 )
 
 // newsReleases is a bundled changelog: an Unreleased bucket and four releases,
@@ -36,7 +39,7 @@ func newsReleases() []changelog.Release {
 			Version: newsV038, Date: time.Date(2026, 3, 3, 0, 0, 0, 0, time.UTC),
 			Entries: []changelog.Entry{
 				{Kind: changelog.Added, Text: "Press `space` for the actions menu.", Keys: []string{keySpace}},
-				{Kind: changelog.Fixed, Text: "Cards no longer flicker."},
+				{Kind: changelog.Fixed, Text: newsFlickerText},
 			},
 		},
 		{
@@ -49,7 +52,7 @@ func newsReleases() []changelog.Release {
 		{
 			Version: newsV036,
 			Entries: []changelog.Entry{
-				{Kind: changelog.Faster, Text: "Refresh is quicker."},
+				{Kind: changelog.Faster, Text: newsRefreshText},
 				{Kind: changelog.Removed, Text: "The old board."},
 			},
 		},
@@ -140,7 +143,7 @@ func TestWhatsNew_QuestionMarkLandsOnWhatsNewWhileEntriesAreUnseen(t *testing.T)
 	require.True(t, m.showHelp)
 	assert.Equal(t, helpTabNews, m.helpModal.tab)
 	assert.Equal(t, HelpNewsCtx, m.helpModal.context())
-	assert.Contains(t, helpScreen(m), "Cards no longer flicker.")
+	assert.Contains(t, helpScreen(m), newsFlickerText)
 }
 
 func TestWhatsNew_NoBadgeToastOrLandingOnceTheVersionIsSeen(t *testing.T) {
@@ -199,18 +202,21 @@ func TestWhatsNew_UpgradingAcrossSeveralVersionsMarksEveryOneUnseen(t *testing.T
 	for _, v := range []string{newsV036, newsV037, newsV038} {
 		assert.Contains(t, screen, newsBadge+" "+v, "%s is unseen and marked", v)
 	}
-	assert.Contains(t, screen, "Refresh is quicker.", "unseen releases are expanded")
+	assert.Contains(t, screen, newsRefreshText, "unseen releases are expanded")
 	assert.Contains(t, screen, "Filter by author with A.", "key names lose their backticks")
 }
 
-func TestWhatsNew_OlderReleasesCollapseToOneLine(t *testing.T) {
+func TestWhatsNew_EveryReleaseShowsItsEntriesAndOnlyUnseenOnesAreMarked(t *testing.T) {
 	m, _ := newsModel(t, newsV038, upgraded(newsV037), newsReleases())
 
 	screen := helpScreen(tap(t, m, "?"))
 
-	assert.Contains(t, screen, "v0.35.0 · 1 new · 2 fixes")
-	assert.Contains(t, screen, "v0.36.0 · 1 faster · 1 removed")
-	assert.NotContains(t, screen, "A first fix.", "a collapsed release hides its entries")
+	for _, text := range []string{
+		newsFlickerText, "Sorting remembers its direction.",
+		newsRefreshText, "A first fix.", "A second fix.",
+	} {
+		assert.Contains(t, screen, text, "a seen release lists its entries too")
+	}
 	assert.NotContains(t, screen, newsBadge+" "+newsV036, "a seen release is not marked")
 }
 
@@ -221,7 +227,7 @@ func TestWhatsNew_AStateFileWithoutTheFieldTreatsEarlierReleasesAsSeen(t *testin
 
 	assert.Contains(t, screen, newsBadge+" "+newsV038)
 	assert.NotContains(t, screen, newsBadge+" "+newsV037, "only the running release is news")
-	assert.Contains(t, screen, "v0.37.0 · 1 new · 1 changed")
+	assert.Contains(t, screen, "Sorting remembers its direction.", "an earlier release is listed, just not marked")
 }
 
 func TestWhatsNew_AReleaseWithoutEntriesAdvancesTheSeenVersionSilently(t *testing.T) {
@@ -326,8 +332,8 @@ func TestWhatsNew_EntriesCarryTheirKindTag(t *testing.T) {
 	for tag, text := range map[string]string{
 		"NEW":     "Filter by author",
 		"CHANGED": "Sorting remembers",
-		"FIX":     "Cards no longer flicker.",
-		"FASTER":  "Refresh is quicker.",
+		"FIX":     newsFlickerText,
+		"FASTER":  newsRefreshText,
 		"REMOVED": "The old board.",
 	} {
 		assert.Regexp(t, tag+`\s+`+regexp.QuoteMeta(text), screen)
@@ -399,7 +405,7 @@ func TestWhatsNew_LongEntriesWrapInsteadOfWideningTheCard(t *testing.T) {
 
 func TestWhatsNew_KeysOfUnseenEntriesAreMarkedOnTheKeysTab(t *testing.T) {
 	m, _ := newsModel(t, newsV038, upgraded(newsV037), newsReleases())
-	m = tap(t, tap(t, m, "?"), "tab")
+	m = tap(t, tap(t, uncapHelp(m), "?"), "tab")
 	require.Equal(t, helpTabKeys, m.helpModal.tab)
 
 	lines := strings.Split(helpScreen(m), "\n")
@@ -439,4 +445,48 @@ func rowLine(t *testing.T, lines []string, label string) string {
 	}
 	require.Failf(t, "row not found", "no help row labelled %q", label)
 	return ""
+}
+
+// --- upcoming releases (the update dialog) ---
+
+func upcomingFixture() []changelog.Release {
+	return []changelog.Release{
+		{Version: "v0.3.0", Entries: []changelog.Entry{
+			{Kind: changelog.Added, Text: "Three one."}, {Kind: changelog.Fixed, Text: "Three two."},
+		}},
+		{Version: "v0.2.0", Entries: []changelog.Entry{
+			{Kind: changelog.Added, Text: "Two one."}, {Kind: changelog.Added, Text: "Two two."},
+		}},
+	}
+}
+
+func TestUpcomingLines_DrawsEveryReleaseAndEntryWhenThereIsRoom(t *testing.T) {
+	st := NewStyles(LoadThemeByName("default"), true)
+
+	lines := st.upcomingLines(upcomingFixture(), 60, 0)
+
+	text := ansi.Strip(strings.Join(lines, "\n"))
+	for _, want := range []string{"v0.3.0", "Three one.", "Three two.", "v0.2.0", "Two one.", "Two two."} {
+		assert.Contains(t, text, want)
+	}
+	assert.NotContains(t, text, "more change")
+}
+
+func TestUpcomingLines_CutsBetweenEntriesAndCountsWhatItLeftOut(t *testing.T) {
+	st := NewStyles(LoadThemeByName("default"), true)
+
+	// header, two entries, blank, header, two entries: 8 lines; 5 fit with the count
+	lines := st.upcomingLines(upcomingFixture(), 60, 5)
+
+	require.Len(t, lines, 4, "the cut backs off to the last whole entry, then the count follows")
+	text := ansi.Strip(strings.Join(lines, "\n"))
+	assert.Contains(t, text, "Three two.")
+	assert.NotContains(t, text, "v0.2.0", "a release header is never left without its entries")
+	assert.Contains(t, text, "… and 2 more changes")
+}
+
+func TestChangeWord(t *testing.T) {
+	assert.Equal(t, "change", changeWord(1))
+	assert.Equal(t, "changes", changeWord(0))
+	assert.Equal(t, "changes", changeWord(2))
 }

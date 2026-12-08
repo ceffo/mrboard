@@ -90,7 +90,7 @@ func TestHelpKeys_ListsEveryReachableActionGroupedByCategory(t *testing.T) {
 }
 
 func TestHelpKeys_UnavailableActionsStayDimmedWithTheirReason(t *testing.T) {
-	m := menuModel(t, &config.Config{})
+	m := uncapHelp(menuModel(t, &config.Config{}))
 	m = tap(t, m, "?")
 
 	screen := plainScreen(m)

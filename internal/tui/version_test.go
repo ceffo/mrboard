@@ -9,10 +9,13 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	lip "charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	mock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ceffo/mrboard/internal/domain/changelog"
 	"github.com/ceffo/mrboard/internal/domain/service/updatesvc"
 	"github.com/ceffo/mrboard/internal/domain/service/updatesvc/mocks"
 	"github.com/ceffo/mrboard/internal/selfupdate"
@@ -233,4 +236,39 @@ func TestConfirmWidget_Cancel_DismissesWithoutRunning(t *testing.T) {
 
 	require.NotNil(t, cmd)
 	assert.Equal(t, dismissOverlayMsg{}, cmd())
+}
+
+func TestVersionWidget_ConfirmDialog_ListsWhatTheNewerReleasesBring(t *testing.T) {
+	v := newTestVersionWidget("1.2.3")
+	v.applyCheckResult(updateCheckResultMsg{info: updatesvc.Info{
+		Available: true, Latest: testLatestTag,
+		Releases: []changelog.Release{
+			{Version: testLatestTag, Entries: []changelog.Entry{
+				{Kind: changelog.Added, Text: "Press `space` for the actions menu."},
+				{Kind: changelog.Fixed, Text: newsFlickerText},
+			}},
+			{Version: "v1.2.4", Entries: []changelog.Entry{{Kind: changelog.Changed, Text: "Sorting remembers."}}},
+		},
+	}})
+
+	body := ansi.Strip(v.confirmDialog(DefaultConfirmKeyMap).render())
+
+	for _, want := range []string{
+		"What's new", testLatestTag, "v1.2.4", "Press space for the actions menu.",
+		newsFlickerText, "Sorting remembers.",
+	} {
+		assert.Contains(t, body, want)
+	}
+}
+
+func TestVersionWidget_ConfirmDialog_WithoutNotesKeepsItsUsualShape(t *testing.T) {
+	v := newTestVersionWidget("1.2.3")
+	v.applyCheckResult(updateCheckResultMsg{info: updatesvc.Info{Available: true, Latest: testLatestTag}})
+
+	body := ansi.Strip(v.confirmDialog(DefaultConfirmKeyMap).render())
+
+	assert.NotContains(t, body, "What's new")
+	for _, line := range strings.Split(body, "\n") {
+		assert.Less(t, lip.Width(line), updateDialogWidth, "the dialog only widens to list notes")
+	}
 }

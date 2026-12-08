@@ -10,8 +10,18 @@ import (
 
 	"github.com/ceffo/toast"
 
+	"github.com/ceffo/mrboard/internal/domain/changelog"
 	"github.com/ceffo/mrboard/internal/domain/service/updatesvc"
 	"github.com/ceffo/mrboard/internal/selfupdate"
+)
+
+const (
+	// updateDialogWidth is the content width of the update dialog while it lists
+	// what the update brings: room for an entry's text beside its tag.
+	updateDialogWidth = 64
+	// updateNotesMaxLines is the most lines of release notes the dialog draws, so
+	// a long upgrade path never pushes its buttons off a short terminal.
+	updateNotesMaxLines = 14
 )
 
 // updateCheckResultMsg carries the result of one release check.
@@ -44,7 +54,8 @@ type versionWidget struct {
 	version   string
 	latest    string
 	available bool
-	news      bool // the changelog has entries the user has not read
+	upcoming  []changelog.Release // what the releases newer than this build bring, newest first
+	news      bool                // the changelog has entries the user has not read
 
 	checker  updatesvc.UpdateChecker
 	interval time.Duration
@@ -154,6 +165,11 @@ func (w *versionWidget) confirmDialog(keys ConfirmKeyMap) *confirmWidget {
 		Body:   fmt.Sprintf("%s → %s\n\nruns `%s`", w.version, w.latest, selfupdate.Command),
 		Accept: "Update",
 	}
+	if len(w.upcoming) > 0 {
+		prompt.Width = updateDialogWidth
+		prompt.Detail = append([]string{w.styles.HelpSection.Render("What's new")},
+			w.styles.upcomingLines(w.upcoming, updateDialogWidth, updateNotesMaxLines)...)
+	}
 	return newConfirmWidget(prompt, w.styles, keys, func() tea.Msg {
 		return selfUpdateRequestedMsg{}
 	})
@@ -198,6 +214,7 @@ func (w *versionWidget) applyCheckResult(msg updateCheckResultMsg) {
 	}
 	w.available = msg.info.Available
 	w.latest = msg.info.Latest
+	w.upcoming = msg.info.Releases
 	setAvailability(w.action, msg.info.Available, UnavailableRightNow, reasonNoUpdate)
 }
 

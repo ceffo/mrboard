@@ -12,6 +12,7 @@ import (
 	mock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ceffo/mrboard/internal/domain/changelog"
 	"github.com/ceffo/mrboard/internal/domain/service/updatesvc"
 	"github.com/ceffo/mrboard/internal/domain/service/updatesvc/mocks"
 	"github.com/ceffo/mrboard/internal/selfupdate"
@@ -28,16 +29,16 @@ const (
 // declineConfirm and acceptConfirm stand in for confirmUpdate in tests, since
 // the real one runs a real huh dialog against a real terminal. They record
 // the version/latest they were called with so tests can assert on it.
-func declineConfirm(gotVersion, gotLatest *string) func(string, string) bool {
-	return func(version, latest string) bool {
-		*gotVersion, *gotLatest = version, latest
+func declineConfirm(gotVersion *string, gotInfo *updatesvc.Info) func(string, updatesvc.Info) bool {
+	return func(version string, info updatesvc.Info) bool {
+		*gotVersion, *gotInfo = version, info
 		return false
 	}
 }
 
-func neverConfirm(t *testing.T) func(string, string) bool {
+func neverConfirm(t *testing.T) func(string, updatesvc.Info) bool {
 	t.Helper()
-	return func(string, string) bool {
+	return func(string, updatesvc.Info) bool {
 		t.Fatal("confirm must not be called")
 		return false
 	}
@@ -192,16 +193,17 @@ func TestCheckAndOfferUpdate_Available_Interactive_Declines(t *testing.T) {
 		Return(updatesvc.Info{Available: true, Latest: testNewTag}, nil).
 		Once()
 	var out bytes.Buffer
-	var gotVersion, gotLatest string
+	var gotVersion string
+	var gotInfo updatesvc.Info
 
 	info, updated := checkAndOfferUpdate(
 		context.Background(), checker, testCurrentVersion, true,
-		declineConfirm(&gotVersion, &gotLatest), &out, slog.Default())
+		declineConfirm(&gotVersion, &gotInfo), &out, slog.Default())
 
 	assert.Equal(t, updatesvc.Info{Available: true, Latest: testNewTag}, info)
 	assert.False(t, updated)
 	assert.Equal(t, testCurrentVersion, gotVersion, "want confirm called with the running version")
-	assert.Equal(t, testNewTag, gotLatest, "want confirm called with the release it found")
+	assert.Equal(t, info, gotInfo, "want confirm called with the check it found")
 	assert.Empty(t, out.String(), "declining must not run the upgrade")
 }
 
@@ -222,7 +224,7 @@ func TestUpdateConfirmField(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var out bytes.Buffer
 			var yes bool
-			field := updateConfirmField(testCurrentVersion, testNewTag).Value(&yes)
+			field := updateConfirmField(testCurrentVersion, updatesvc.Info{Available: true, Latest: testNewTag}).Value(&yes)
 
 			err := field.RunAccessible(&out, strings.NewReader(tt.input))
 
@@ -232,4 +234,20 @@ func TestUpdateConfirmField(t *testing.T) {
 			assert.Contains(t, out.String(), testNewTag)
 		})
 	}
+}
+
+func TestUpdatePromptDescription_ListsWhatTheNewerReleasesBringAboveTheQuestion(t *testing.T) {
+	info := updatesvc.Info{Available: true, Latest: testNewTag, Releases: []changelog.Release{
+		{Version: testNewTag, Entries: []changelog.Entry{{Kind: changelog.Added, Text: "Brand new thing."}}},
+	}}
+
+	got := updatePromptDescription(info)
+
+	assert.Equal(t, "v1.0.0\n  Added: Brand new thing.\n\nRun `"+selfupdate.Command+"`?", got)
+}
+
+func TestUpdatePromptDescription_WithoutNotesIsJustTheQuestion(t *testing.T) {
+	got := updatePromptDescription(updatesvc.Info{Available: true, Latest: testNewTag})
+
+	assert.Equal(t, "Run `"+selfupdate.Command+"`?", got)
 }

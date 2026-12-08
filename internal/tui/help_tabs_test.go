@@ -8,10 +8,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// helpOpen builds a board Model over the menu fixture and opens the help.
+// uncapHelp lifts the help's body-row cap, so a test reading the screen sees a
+// tab's every line instead of the window the card shows.
+func uncapHelp(m Model) Model {
+	m.helpModal.maxBody = unboundedRows
+	return m
+}
+
+// helpOpen builds a board Model over the menu fixture and opens the help, its
+// body uncapped.
 func helpOpen(t *testing.T) Model {
 	t.Helper()
-	m := menuModel(t, withTicketURL())
+	m := uncapHelp(menuModel(t, withTicketURL()))
 	m = tap(t, m, "?")
 	require.True(t, m.showHelp, "? must open the help")
 	return m
@@ -129,4 +137,45 @@ func TestHelp_ShowsItsOwnKeysInTheFooterAndHint(t *testing.T) {
 
 	assert.Equal(t, HelpLegendCtx, m.contextStack()[len(m.contextStack())-1])
 	assert.Contains(t, plainScreen(m), renderHints(HelpLegendCtx))
+}
+
+// helpShape is the card's line widths as it is drawn now.
+func helpShape(m Model) []int { return layoutShape(m.helpModal.render(m.baseStack())) }
+
+// The tab bar is where the reader's eye rests while they switch tabs, so
+// nothing they do inside the help may resize the card (docs/tui-conventions.md,
+// "Never move what the user is looking at").
+func TestHelp_TheCardKeepsItsSizeOnEveryTabAndUnderEveryInput(t *testing.T) {
+	m, _ := newsModel(t, newsV038, upgraded(newsV035), newsReleases())
+	m = resize(t, m, 140, 50)
+	m = tap(t, m, "?")
+	require.Equal(t, helpTabNews, m.helpModal.tab, "the help opens on What's new while it has unread entries")
+	want := helpShape(m)
+
+	m = tap(t, m, "down")
+	assert.Equal(t, want, helpShape(m), "scrolling What's new")
+
+	m = tap(t, m, "tab")
+	require.Equal(t, helpTabKeys, m.helpModal.tab)
+	assert.Equal(t, want, helpShape(m), "the Keys tab")
+
+	m = tap(t, m, "/")
+	assert.Equal(t, want, helpShape(m), "opening the filter")
+
+	m = typeText(t, m, "zzzz")
+	assert.Equal(t, want, helpShape(m), "a filter that matches nothing")
+
+	m = tap(t, m, "esc")
+	m = tap(t, m, "tab")
+	require.Equal(t, helpTabLegend, m.helpModal.tab)
+	assert.Equal(t, want, helpShape(m), "the Legend tab")
+}
+
+func TestHelp_TheCardNeverTakesMoreThanTheBodyCap(t *testing.T) {
+	m := resize(t, menuModel(t, withTicketURL()), 140, 80)
+	m = tap(t, m, "?")
+
+	rows := len(helpShape(m))
+
+	assert.LessOrEqual(t, rows, helpChromeRows+helpMaxBodyRows, "a tall terminal does not make a tall card")
 }

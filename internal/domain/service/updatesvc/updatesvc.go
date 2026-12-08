@@ -3,7 +3,11 @@
 // UpdateChecker against GitHub; the TUI depends only on this package.
 package updatesvc
 
-import "context"
+import (
+	"context"
+
+	"github.com/ceffo/mrboard/internal/domain/changelog"
+)
 
 // Info describes the result of an update check.
 type Info struct {
@@ -15,6 +19,11 @@ type Info struct {
 	// published upstream — which is how a caller tells "you are current" from
 	// "there was nothing to compare against."
 	Latest string
+	// Releases are the releases newer than the version checked, newest first,
+	// each with the changes it brings: what updating would give the user. A
+	// release whose notes carry no entries is left out, so Releases can be empty
+	// while Available is set.
+	Releases []changelog.Release
 }
 
 // CheckOptions tunes a single update check.

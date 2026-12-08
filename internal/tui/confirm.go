@@ -22,10 +22,17 @@ type dismissOverlayMsg struct{}
 func dismissOverlayCmd() tea.Msg { return dismissOverlayMsg{} }
 
 // confirmPrompt is the wording of a yes/no dialog: the question, an optional
-// detail under it, and the verb on the button that goes ahead.
+// detail under it, optional pre-drawn lines under that, and the verb on the
+// button that goes ahead.
 type confirmPrompt struct {
-	Title  string
-	Body   string
+	Title string
+	Body  string
+	// Detail is drawn left-aligned under the body, one string per line. It carries
+	// content too long to centre, such as a list of changes.
+	Detail []string
+	// Width is the content width; zero sizes the dialog to its title, body and
+	// buttons within the usual bounds.
+	Width  int
 	Accept string
 }
 
@@ -95,10 +102,17 @@ func (w *confirmWidget) render() string {
 	buttons := w.renderButtons()
 	width := max(lip.Width(w.prompt.Title), lip.Width(w.prompt.Body), lip.Width(buttons), confirmMinWidth)
 	width = min(width, confirmMaxWidth)
+	if w.prompt.Width > 0 {
+		width = w.prompt.Width
+	}
 
 	parts := []string{w.styles.ConfirmTitle.Width(width).Render(w.prompt.Title)}
 	if w.prompt.Body != "" {
 		parts = append(parts, "", w.styles.ConfirmBody.Width(width).Render(w.prompt.Body))
+	}
+	if len(w.prompt.Detail) > 0 {
+		parts = append(parts, "")
+		parts = append(parts, w.prompt.Detail...)
 	}
 	parts = append(parts, "", lip.PlaceHorizontal(width, lip.Center, buttons))
 	return w.styles.ConfirmBorder.Render(lip.JoinVertical(lip.Left, parts...))
