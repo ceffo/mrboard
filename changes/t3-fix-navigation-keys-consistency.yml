@@ -1,0 +1,3 @@
+kind: fixed
+text: Confirmation dialogs now accept `h` and `l` to switch buttons, and the actions menu accepts `j` and `k` to move, like everywhere else.
+keys: [h, l, j, k]

@@ -510,7 +510,7 @@ type ConfirmKeyMap struct {
 
 // DefaultConfirmKeyMap is the default keybinding set for the yes/no dialog.
 var DefaultConfirmKeyMap = ConfirmKeyMap{
-	Switch:  Act("←→/tab", "choose", PriorityCore, CategoryNavigate, "left", "right", "tab", "shift+tab"),
+	Switch:  Act("←→/hl/tab", "choose", PriorityCore, CategoryNavigate, "left", "right", "h", "l", "tab", "shift+tab"),
 	Select:  Act("↵", "select", PriorityCore, CategoryGeneral, "enter"),
 	Confirm: Act("y", "confirm", PriorityCore, CategoryGeneral, "y"),
 	Cancel:  Act("esc/n", "cancel", PriorityCore, CategoryGeneral, "esc", "n"),
@@ -533,8 +533,8 @@ type ActionsMenuKeyMap struct {
 
 // DefaultActionsMenuKeyMap is the default keybinding set for the actions menu.
 var DefaultActionsMenuKeyMap = ActionsMenuKeyMap{
-	Up:    Act("↑", "up", PriorityCore, CategoryNavigate, "up"),
-	Down:  Act("↓", "down", PriorityCore, CategoryNavigate, "down"),
+	Up:    Act("↑/k", "up", PriorityCore, CategoryNavigate, "up", "k"),
+	Down:  Act("↓/j", "down", PriorityCore, CategoryNavigate, "down", "j"),
 	Run:   Act("↵", "run", PriorityCore, CategoryAct, "enter"),
 	Close: Act("space/esc", "close", PriorityCore, CategoryGeneral, "space", "esc"),
 }

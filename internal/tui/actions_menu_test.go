@@ -173,6 +173,23 @@ func TestActionsMenu_ArrowsMoveTheHighlight(t *testing.T) {
 	assert.Empty(t, desk.opened)
 }
 
+func TestActionsMenu_JKMoveTheHighlightLikeTheArrows(t *testing.T) {
+	m := openMenu(t, menuModel(t, withTicketURL()))
+	rows := menuRows(m.baseStack())
+	require.GreaterOrEqual(t, len(rows), 3)
+	desk := fakeDesktop(t)
+
+	m, _ = press(t, m, keyPress("j"))
+	m, _ = press(t, m, keyPress("j"))
+	m, _ = press(t, m, keyPress("k"))
+	m, cmd := pressAndRun(t, m, "enter")
+	m, _ = settle(t, m, cmd)
+
+	require.Equal(t, "copy URL", rows[1].label)
+	assert.Nil(t, m.actionsMenu)
+	assert.Equal(t, []string{menuMRURL}, desk.copied)
+}
+
 func TestActionsMenu_HighlightStopsAtTheEnds(t *testing.T) {
 	m := openMenu(t, menuModel(t, withTicketURL()))
 	desk := fakeDesktop(t)
