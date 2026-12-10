@@ -216,15 +216,15 @@ func TestLegend_HeaderSegmentsAreDrawnWithTheHeadersStyles(t *testing.T) {
 	}
 }
 
-func TestLegend_AttentionAndSelectionAreDrawnWithTheCardBorders(t *testing.T) {
+func TestLegend_SelectionIsDrawnWithTheCardBorders(t *testing.T) {
 	w := legendWidget()
 	lines := strings.Join(w.legendLines(), "\n")
 
 	// A sample is a few lines tall and sits beside its description, so it is
 	// found line by line.
 	for _, style := range []string{
-		w.styles.CardAttention.Render(legendSampleBox),
 		w.styles.CardFocused.Render(legendSampleBox),
+		w.styles.CardFocusedInactive.Render(legendSampleBox),
 	} {
 		for _, line := range strings.Split(style, "\n") {
 			assert.Contains(t, lines, line)
@@ -235,7 +235,7 @@ func TestLegend_AttentionAndSelectionAreDrawnWithTheCardBorders(t *testing.T) {
 func TestLegend_NamesEachSection(t *testing.T) {
 	text := legendText(legendWidget())
 
-	for _, want := range []string{"Card", "Reviewers", "Attention", "Header"} {
+	for _, want := range []string{"Card", "Reviewers", "Selection", "Header"} {
 		assert.Contains(t, text, want)
 	}
 }
@@ -264,7 +264,7 @@ func TestLegend_ShowsOnTheLegendTab(t *testing.T) {
 
 	screen := plainScreen(m)
 
-	for _, want := range []string{"Reviewers", "Attention", "Header", glyphWaiting, "💬", "col×"} {
+	for _, want := range []string{"Reviewers", "Selection", "Header", glyphWaiting, "💬", "col×"} {
 		assert.Contains(t, screen, want)
 	}
 }

@@ -228,7 +228,7 @@ type Styles struct {
     Card, CardFocused, CardFocusedInactive lip.Style
     CardTitle, CardTitleMergeable          lip.Style  // CardTitleMergeable = title when MR is in Approved column and GitLab says mergeable
     CardMeta, CardAuthor                  lip.Style
-    CardFocusedBg                         lip.Style  // background fill for focused card whitespace
+    CardFocusedBg                         lip.Style  // background fill behind every cell of the selected card
 
     // Reviewer pills
     PillNotStarted, PillCommented, PillReReview, PillApproved lip.Style
@@ -341,6 +341,12 @@ and the old card stays (ADR-0004 "Refresh on return"). Detached commands refresh
 - Refresh (`r`) shows the spinner overlay; board is not interactive while loading
 - If the focused card is removed after a refresh, focus moves to the card above it (or the column header if empty)
 - Error messages are shown inline below the board, not as a modal
+- **The selected card is the only card with a thick frame.** `CardFocused` draws a thick border in
+  the accent colour and fills the whole card with `CardFocusedBg` (`fillBackground` in `card.go`
+  re-opens the fill after each styled span's reset). While another widget has the keyboard (the
+  detail panel), `CardFocusedInactive` keeps the thick frame in a muted colour without the fill, so
+  the selection stays visible. No other state changes a card's border: shape, fill and colour are
+  reserved for the selection, so it never has to be told apart by hue alone
 - **Never move what the user is looking at because of their own input.** This holds for every
   overlay, dialog, tab bar and panel, not only the ones named below. Toggling a checkbox,
   switching a tab or a panel, removing a row, typing a filter or scrolling changes the content of

@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/ceffo/mrboard/internal/domain"
 )
@@ -80,4 +82,35 @@ func TestShowWaitingDuration(t *testing.T) {
 			assert.Equal(t, tc.want, showWaitingDuration(tc.r))
 		})
 	}
+}
+
+func TestFillBackground_ReopensTheBackgroundAfterEveryStyledSpan(t *testing.T) {
+	styles := NewStyles(LoadThemeByName("default"), true)
+	open, _, found := strings.Cut(styles.CardFocusedBg.Render("x"), "x")
+	require.True(t, found)
+	require.NotEmpty(t, open)
+
+	span := styles.PillApproved.Render("ok")
+	got := fillBackground("a "+span+" b", styles.CardFocusedBg)
+
+	assert.True(t, strings.HasPrefix(got, open))
+	_, afterSpan, _ := strings.Cut(got, "ok")
+	assert.Contains(t, afterSpan, open, "the text after a styled span keeps the background")
+}
+
+func TestCardRender_OnlyTheActiveSelectionIsFilled(t *testing.T) {
+	styles := NewStyles(LoadThemeByName("default"), true)
+	open, _, _ := strings.Cut(styles.CardFocusedBg.Render("x"), "x")
+	mr := domain.MergeRequest{ProjectID: 1, IID: 1, Author: "me", Title: "Fix the parser"}
+	card := newCardWidget(mr, styles, 30, IssueTypeIconResolver{}, domain.NewTicketKeyMatcher(false))
+
+	assert.NotContains(t, card.render(), open)
+
+	card.SetFocused(true)
+	assert.Contains(t, card.render(), open)
+	assert.Contains(t, card.render(), "┏", "the selected card has a thick frame")
+
+	card.SetFocusInactive(true)
+	assert.NotContains(t, card.render(), open)
+	assert.Contains(t, card.render(), "┏", "the selection stays framed while the detail panel has the keyboard")
 }

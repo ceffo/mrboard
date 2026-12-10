@@ -49,7 +49,6 @@ type cardWidget struct {
 	keyMatcher    domain.TicketKeyMatcher
 	focused       bool
 	focusInactive bool // focused but board does not own the keyboard (detail panel open)
-	attention     bool // the ball is in the current user's court; tints the border when unfocused
 	width         int
 }
 
@@ -122,11 +121,7 @@ func (c cardWidget) render() string {
 		if w := lip.Width(tl); w < innerWidth {
 			tl += strings.Repeat(" ", innerWidth-w)
 		}
-		rendered := titleStyle.Render(tl)
-		if c.focused && !c.focusInactive {
-			rendered = c.styles.CardFocusedBg.Render(rendered)
-		}
-		rawLines = append(rawLines, rendered)
+		rawLines = append(rawLines, titleStyle.Render(tl))
 	}
 	rawLines = append(rawLines, "") // blank line after title
 
@@ -147,6 +142,11 @@ func (c cardWidget) render() string {
 		}
 		padded[i] = l
 	}
+	if c.focused && !c.focusInactive {
+		for i, l := range padded {
+			padded[i] = fillBackground(l, c.styles.CardFocusedBg)
+		}
+	}
 
 	style := c.styles.Card
 	switch {
@@ -154,12 +154,24 @@ func (c cardWidget) render() string {
 		style = c.styles.CardFocusedInactive
 	case c.focused:
 		style = c.styles.CardFocused
-	case c.attention:
-		style = c.styles.CardAttention
 	}
 	// No Width() — manual per-line padding above keeps the card at a consistent
 	// width. Using Width() here enables lipgloss word-wrap which breaks the layout.
 	return style.Render(strings.Join(padded, "\n"))
+}
+
+// fillBackground paints bg behind every cell of line, styled spans included.
+// A styled span ends with an SGR reset, which would also clear an outer
+// background, so the background is re-opened after each reset.
+func fillBackground(line string, bg lip.Style) string {
+	open, _, found := strings.Cut(bg.Render("x"), "x")
+	if !found || open == "" {
+		return line
+	}
+	for _, reset := range []string{"\x1b[0m", "\x1b[m"} {
+		line = strings.ReplaceAll(line, reset, reset+open)
+	}
+	return open + line + "\x1b[m"
 }
 
 // renderLine1 builds the first card line: author left, duration right.

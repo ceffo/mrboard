@@ -1,0 +1,2 @@
+kind: changed
+text: 'The selected card now has a thick frame and a filled background, and keeps its frame while the detail panel is open. Cards whose ball is in your court no longer get an amber border.'

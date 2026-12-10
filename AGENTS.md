@@ -93,12 +93,13 @@ Before ending a coding session on this repo:
   before reporting the task done — `agent-tui` for TUI changes, `mrboard fetch` (see the parity
   rule below) for anything else. A green `just check` proves the code compiles and the unit tests
   pass; it does not prove the change behaves correctly against a real board.
-- Offer to update the architecture docs (`docs/architecture.md`, `docs/domain-model.md`,
-  `docs/tui-conventions.md`, `docs/adr/`) if the change affected behavior, data flow, or a decision
-  any of them describe.
+- Update the docs in the same branch as the change, without asking: the architecture docs
+  (`docs/architecture.md`, `docs/domain-model.md`, `docs/tui-conventions.md`, `docs/adr/`) and any
+  other doc that describes behavior, data flow, a style or a decision the change affected. A change
+  whose docs still describe the old behavior is not done. Rewrite a superseded ADR passage only by
+  adding an amendment note; the original text stays as history.
 
-Both are offers, not silent actions: get the user's go-ahead before running a real-data test or
-editing a doc, same as for any other non-trivial action.
+The real-data test is an offer, not a silent action: get the user's go-ahead before running it.
 
 ## MANDATORY: TUI testing with agent-tui
 
