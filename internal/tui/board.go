@@ -159,8 +159,8 @@ func columnWidths(totalWidth, n int) []int {
 	return w
 }
 
-// SetAttention records which MRs need the current user; the next SetMRs marks
-// those cards. A nil set marks none.
+// SetAttention records which MRs need the current user; the next SetMRs sorts
+// those cards first in each lane. A nil set sorts none.
 func (b *boardWidget) SetAttention(keys map[domain.MRKey]bool) { b.attention = keys }
 
 // SetMRs replaces the board's cards and resolves focus from selected rather
@@ -192,9 +192,6 @@ func (b *boardWidget) SetMRs(mrs []domain.MergeRequest, selected domain.MRKey) d
 	}
 	for i := range b.columns {
 		b.columns[i].SetCards(byColumn[i])
-		for j := range b.columns[i].cards {
-			b.columns[i].cards[j].attention = b.attention[b.columns[i].cards[j].mr.Key()]
-		}
 	}
 
 	for i := range b.columns {

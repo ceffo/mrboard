@@ -106,7 +106,7 @@ func (h helpModalWidget) legendSections() []legendSection {
 	return []legendSection{
 		{title: "Card", entries: h.cardEntries()},
 		{title: "Reviewers", entries: h.reviewerEntries()},
-		{title: "Attention", entries: h.attentionEntries()},
+		{title: "Selection", entries: h.selectionEntries()},
 		{title: "Header filter", entries: h.headerEntries()},
 	}
 }
@@ -226,17 +226,17 @@ func (h helpModalWidget) reviewerEntries() []legendEntry {
 	return entries
 }
 
-func (h helpModalWidget) attentionEntries() []legendEntry {
+func (h helpModalWidget) selectionEntries() []legendEntry {
 	return []legendEntry{
-		{
-			covers: []string{"border:attention"},
-			sample: h.styles.CardAttention.Render(legendSampleBox),
-			text:   "the ball is in your court",
-		},
 		{
 			covers: []string{"border:selected"},
 			sample: h.styles.CardFocused.Render(legendSampleBox),
 			text:   "the selected card",
+		},
+		{
+			covers: []string{"border:selected-inactive"},
+			sample: h.styles.CardFocusedInactive.Render(legendSampleBox),
+			text:   "the selected card while the detail panel has the keyboard",
 		},
 	}
 }

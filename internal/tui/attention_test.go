@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/ceffo/mrboard/internal/domain"
 )
@@ -24,23 +23,4 @@ func TestAttentionKeys_NoUserOrNothingNeeded(t *testing.T) {
 
 	assert.Nil(t, attentionKeys([]domain.MergeRequest{mr}, ""))
 	assert.Nil(t, attentionKeys(nil, "me"))
-}
-
-func TestBoardSetMRs_MarksAttentionCards(t *testing.T) {
-	needs := domain.MergeRequest{ProjectID: 1, IID: 1, Author: "me", Phase: domain.PhaseReadyToMerge}
-	waits := domain.MergeRequest{ProjectID: 1, IID: 2, Author: "me", Phase: domain.PhaseNeedsReview}
-	b := newBoardWidget(
-		NewStyles(LoadThemeByName("default"), true), defaultBoardWidth, defaultBoardHeight,
-		IssueTypeIconResolver{}, domain.NewTicketKeyMatcher(false),
-	)
-
-	b.SetAttention(attentionKeys([]domain.MergeRequest{needs, waits}, "me"))
-	b.SetMRs([]domain.MergeRequest{needs, waits}, domain.MRKey{})
-
-	ready := b.columns[3].cards
-	review := b.columns[1].cards
-	require.Len(t, ready, 1)
-	require.Len(t, review, 1)
-	assert.True(t, ready[0].attention)
-	assert.False(t, review[0].attention)
 }

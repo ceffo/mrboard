@@ -15,7 +15,6 @@ type Styles struct {
 	CardAuthor                  lip.Style
 	CardFocused                 lip.Style
 	CardFocusedInactive         lip.Style
-	CardAttention               lip.Style // unfocused card whose ball is in the current user's court
 	CardMeta                    lip.Style
 	CardTitle                   lip.Style
 	ColumnBorder                lip.Style
@@ -86,7 +85,7 @@ type Styles struct {
 	ReviewerName                lip.Style
 	ApproverName                lip.Style
 	PillBracket                 lip.Style
-	CardFocusedBg               lip.Style // background-only style for filling focused card spaces
+	CardFocusedBg               lip.Style // background fill behind every cell of the selected card
 	CardTitleMergeable          lip.Style // card title when MR is in Approved column and GitLab says mergeable
 	CardTitleBlocked            lip.Style // card title when MR is in Approved column but GitLab blocks merge
 	DiffAdded                   lip.Style
@@ -182,16 +181,13 @@ func NewStyles(th theme.Theme[ColorKey], isDark bool) Styles {
 			BorderForeground(c(Border)).
 			Padding(0, 1),
 		CardFocused: lip.NewStyle().
-			Border(lip.RoundedBorder()).
-			BorderForeground(c(BorderFocus)).
+			Border(lip.ThickBorder()).
+			BorderForeground(c(Accent)).
+			Background(c(BgElevated)).
 			Padding(0, 1),
 		CardFocusedInactive: lip.NewStyle().
-			Border(lip.RoundedBorder()).
-			BorderForeground(c(Border)).
-			Padding(0, 1),
-		CardAttention: lip.NewStyle().
-			Border(lip.RoundedBorder()).
-			BorderForeground(c(Warning)).
+			Border(lip.ThickBorder()).
+			BorderForeground(c(FgMedium)).
 			Padding(0, 1),
 		CardTitle:            lip.NewStyle().Bold(true),
 		CardAuthor:           lip.NewStyle().Foreground(c(Info)).Bold(true),
