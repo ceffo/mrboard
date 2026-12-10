@@ -1017,8 +1017,8 @@ func (m Model) openActionsMenu() (tea.Model, tea.Cmd) {
 	})
 }
 
-// runAction runs an action on behalf of a panel that lists actions: the actions
-// menu or the help's Keys tab. It closes both and dispatches the action's own
+// runAction runs an action on behalf of the actions menu. It closes the menu
+// and the help and dispatches the action's own
 // key to the layer they were opened from, exactly as if the user had pressed it
 // there, so the action runs its one implementation, and an action that is
 // turned off answers with its reason like any other key press.

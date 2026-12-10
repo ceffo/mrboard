@@ -1,7 +1,8 @@
 # 0019 — Key grammar and the actions menu
 
 **Status**: Accepted. Builds on the quit rule shipped in #135 and the availability model
-(`Action.Disable`, the `Unavailable` state) shipped in #140.
+(`Action.Disable`, the `Unavailable` state) shipped in #140. Amended by PR #167: the help's
+Keys tab no longer runs actions (see the amendment at the end).
 
 ## Context
 
@@ -136,3 +137,11 @@ Each rule is a function over contexts and is tested against a context that break
   must have a key. An action without a direct key gets a menu-only key, so undraft stays
   listed and dispatched like every other row.
 - `q` is a single, predictable key. Closing a layer is always `esc` or the opener key.
+
+## Amendment (PR #167): the help is a reference, not a launcher
+
+The help's Keys tab no longer runs actions; `↵` does nothing there. The tab lays the keys
+out in columns across the card and `↑`/`↓` turn pages, so a per-row cursor has nothing to
+move over. The actions menu is now the only panel that runs an action through
+`runActionMsg`, and the sentences above that give the help's Keys tab that role, and #146's
+row in the rollout table, describe the design as first shipped.

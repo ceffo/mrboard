@@ -1,0 +1,3 @@
+kind: fixed
+text: 'The `?` help now takes half the screen, and its Keys tab lays the keys out in columns that `↑`/`↓` page through instead of moving a cursor row by row; `↵` no longer runs a key from the help.'
+keys: ['?']

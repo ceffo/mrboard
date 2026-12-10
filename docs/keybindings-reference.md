@@ -24,9 +24,8 @@ Modal dialog: answers to its own keys only; the base context's keys are off.
 
 | Key | Action | Category |
 |---|---|---|
-| `↑/k` | up | Navigate |
-| `↓/j` | down | Navigate |
-| `↵` | run | Act |
+| `↑/k/pgup` | prev page | Navigate |
+| `↓/j/pgdn` | next page | Navigate |
 | `/` | filter | View |
 | `tab` | next tab | View |
 | `shift+tab` | prev tab | View |
@@ -62,9 +61,8 @@ Captures text input: printable keys reach the input, so the base context's keys 
 
 | Key | Action | Category |
 |---|---|---|
-| `↑` | up | Navigate |
-| `↓` | down | Navigate |
-| `↵` | run | Act |
+| `↑/pgup` | prev page | Navigate |
+| `↓/pgdn` | next page | Navigate |
 | `esc` | clear filter | General |
 
 ## Board (`board`)
