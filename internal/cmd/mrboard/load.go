@@ -43,14 +43,14 @@ type loadCmdOptions struct {
 	noFilters     bool
 	cold          bool
 
-	// viewOverride and reviewerMRsOverride replace the saved settings when set.
-	viewOverride        *domain.ViewMode
-	reviewerMRsOverride *bool
+	// viewOverride and scope replace the saved settings when set.
+	viewOverride *domain.ViewMode
+	scope        fetchScopeOverrides
 }
 
 func buildLoadCmd() *cobra.Command {
 	var group, sortBy, color, view string
-	var remaining, asJSON, noFilters, cold, reviewerMRs bool
+	var remaining, asJSON, noFilters, cold, reviewerMRs, assignedMRs bool
 	cmd := &cobra.Command{
 		Use:   "load",
 		Short: "Print the active sprint's review load per approver or ticket",
@@ -79,9 +79,7 @@ func buildLoadCmd() *cobra.Command {
 				}
 				opts.viewOverride = &mode
 			}
-			if cmd.Flags().Changed("reviewer-mrs") {
-				opts.reviewerMRsOverride = &reviewerMRs
-			}
+			opts.scope = scopeOverridesFromFlags(cmd, &reviewerMRs, &assignedMRs)
 			return execLoad(cmd.Context(), opts, cmd.OutOrStdout())
 		},
 	}
@@ -94,8 +92,7 @@ func buildLoadCmd() *cobra.Command {
 		"\"auto\" colours on a terminal with NO_COLOR unset, \"always\", or \"never\"")
 	f.BoolVar(&noFilters, "no-filters", false, "ignore the TUI's saved header filters and view scope")
 	f.StringVar(&view, "view", "", "override the saved view scope: \"mine\" or \"all\"")
-	f.BoolVar(&reviewerMRs, "reviewer-mrs", false,
-		"include reviewer-sourced MRs (default: the TUI's saved setting)")
+	addScopeFlags(cmd, &reviewerMRs, &assignedMRs)
 	f.BoolVar(&cold, "cold", false, "ignore the snapshot, merged snapshot and .gitattributes caches")
 	return cmd
 }
@@ -170,21 +167,16 @@ func execLoad(ctx context.Context, opts loadCmdOptions, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("mrboard: loading app state: %w", err)
 	}
-	includeReviewerMRs := state.IncludeReviewerMRs
-	if opts.reviewerMRsOverride != nil {
-		includeReviewerMRs = *opts.reviewerMRsOverride
-	}
+	req := opts.scope.request(state)
 
 	sprint, err := activeSprint(fetchCtx, c)
 	if err != nil {
 		return err
 	}
 	start := sprint.StartDay()
-	mrs, errs, err := fetchMRs(fetchCtx, c, fetchRequest{
-		includeReviewerMRs: includeReviewerMRs,
-		cold:               opts.cold,
-		mergedSince:        start,
-	})
+	req.cold = opts.cold
+	req.mergedSince = start
+	mrs, errs, err := fetchMRs(fetchCtx, c, req)
 	if err != nil {
 		return err
 	}

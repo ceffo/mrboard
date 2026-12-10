@@ -23,9 +23,10 @@ import (
 type fakeFetchClient struct {
 	userMRs     map[string][]pkggitlab.GQLMergeRequest
 	reviewerMRs map[string][]pkggitlab.GQLMergeRequest
+	assignedMRs map[string][]pkggitlab.GQLMergeRequest
 
-	// merged answers the merged-since listings by "user:<name>", "reviewer:<name>"
-	// or "group:<id>"; mergedErr fails the listing of the same key.
+	// merged answers the merged-since listings by "user:<name>", "reviewer:<name>",
+	// "assigned:<name>" or "group:<id>"; mergedErr fails the listing of the same key.
 	merged         map[string][]pkggitlab.GQLMergeRequest
 	mergedErr      map[string]error
 	mergedCalls    []string
@@ -83,6 +84,7 @@ func newFakeFetchClient() *fakeFetchClient {
 	return &fakeFetchClient{
 		userMRs:     make(map[string][]pkggitlab.GQLMergeRequest),
 		reviewerMRs: make(map[string][]pkggitlab.GQLMergeRequest),
+		assignedMRs: make(map[string][]pkggitlab.GQLMergeRequest),
 	}
 }
 
@@ -116,6 +118,22 @@ func (f *fakeFetchClient) FetchReviewerMergedMRsGraphQL(
 	_ context.Context, username string, after time.Time,
 ) ([]pkggitlab.GQLMergeRequest, error) {
 	return f.mergedListing("reviewer:"+username, after)
+}
+
+func (f *fakeFetchClient) FetchAssignedMRsThinGraphQL(
+	_ context.Context, username string,
+) ([]pkggitlab.GQLMergeRequest, error) {
+	return f.assignedMRs[username], nil
+}
+
+func (f *fakeFetchClient) FetchAssignedMergedMRsGraphQL(
+	_ context.Context, username string, after time.Time,
+) ([]pkggitlab.GQLMergeRequest, error) {
+	return f.mergedListing("assigned:"+username, after)
+}
+
+func (f *fakeFetchClient) ListAssignedMRs(_ context.Context, _ string) ([]*gl.BasicMergeRequest, error) {
+	panic("not implemented")
 }
 
 func (f *fakeFetchClient) FetchGroupMergedMRsGraphQL(

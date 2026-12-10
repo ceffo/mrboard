@@ -470,6 +470,7 @@ type SettingsAppliedMsg struct {
 	ViewMine           bool // "My MRs only" — mirrors Model.viewMode == domain.ViewMine
 	SprintFilter       bool // "Current sprint" — mirrors Model.sprintFilterActive
 	IncludeReviewerMRs bool
+	IncludeAssignedMRs bool
 	SortField          string // "repo_iid" | "author" | "age"
 	SortDesc           bool
 	ThemeName          string
@@ -490,6 +491,20 @@ const (
 )
 
 var settingsTabLabels = [numSettingsTabs]string{"General", "Filters", "Sorting", "Theme"}
+
+// fetchScopeSettings are the General tab's toggles: which MRs beyond the
+// configured sources a fetch lists.
+type fetchScopeSettings struct {
+	reviewerMRs bool
+	assignedMRs bool
+}
+
+// general tab cursor positions, one per toggle row
+const (
+	generalCursorReviewerMRs = 0
+	generalCursorAssignedMRs = 1
+	generalNumCursors        = 2
+)
 
 // sorting tab cursor positions
 const (
@@ -524,7 +539,8 @@ type settingsWidget struct {
 	width, height int
 
 	// General tab
-	includeReviewerMRs bool
+	scope         fetchScopeSettings
+	generalCursor int
 
 	// Filters tab
 	filterStatus   filterStatusWidget
@@ -576,7 +592,7 @@ func newSettingsWidget(
 	userMap map[string]string,
 	filter domain.FilterCriteria,
 	viewState filterViewWidget,
-	includeReviewerMRs bool,
+	scope fetchScopeSettings,
 	currentSortField sortField,
 	currentSortDesc bool,
 	currentThemeName, currentThemeMode string,
@@ -638,10 +654,10 @@ func newSettingsWidget(
 	}
 
 	return settingsWidget{
-		styles:             styles,
-		keys:               keys,
-		tab:                initialTab,
-		includeReviewerMRs: includeReviewerMRs,
+		styles: styles,
+		keys:   keys,
+		tab:    initialTab,
+		scope:  scope,
 		filterStatus: filterStatusWidget{
 			phases: phaseState, lanes: laneState, byLane: viewState.pointOfView(),
 		},
@@ -922,7 +938,9 @@ func (w *settingsWidget) toggleCompact() {
 func (w *settingsWidget) moveVertical(delta int) {
 	switch w.tab {
 	case tabGeneral:
-		// single item, nothing to move
+		if next := w.generalCursor + delta; next >= 0 && next < generalNumCursors {
+			w.generalCursor = next
+		}
 	case tabFilters:
 		w.moveVerticalFilters(delta)
 	case tabSorting:
@@ -1105,7 +1123,11 @@ func (w settingsWidget) effectiveThemeMaxVisible() int {
 func (w *settingsWidget) activate() {
 	switch w.tab {
 	case tabGeneral:
-		w.includeReviewerMRs = !w.includeReviewerMRs
+		if w.generalCursor == generalCursorAssignedMRs {
+			w.scope.assignedMRs = !w.scope.assignedMRs
+		} else {
+			w.scope.reviewerMRs = !w.scope.reviewerMRs
+		}
 	case tabFilters:
 		switch w.filterFocused {
 		case filterFocusStatus:
@@ -1169,7 +1191,8 @@ func (w settingsWidget) buildApplied() SettingsAppliedMsg {
 		},
 		ViewMine:           w.filterView.myMRsOnly,
 		SprintFilter:       w.filterView.sprint,
-		IncludeReviewerMRs: w.includeReviewerMRs,
+		IncludeReviewerMRs: w.scope.reviewerMRs,
+		IncludeAssignedMRs: w.scope.assignedMRs,
 		SortField:          w.sortField.stateKey(),
 		SortDesc:           w.sortDesc,
 		ThemeName:          w.themeName,
@@ -1247,16 +1270,24 @@ func (w settingsWidget) renderTabBar() string {
 func (w settingsWidget) renderGeneral() string {
 	var sb strings.Builder
 	sb.WriteString(w.styles.PopupSection.Render("  General") + "\n\n")
-	marker := markerUnchecked
-	if w.includeReviewerMRs {
-		marker = markerChecked
-	}
-	markerStyled := w.styles.PopupItemMarkerOn.Render(marker)
-	if !w.includeReviewerMRs {
-		markerStyled = w.styles.PopupItemMarkerOff.Render(marker)
-	}
-	sb.WriteString("  " + markerStyled + " " + w.styles.PopupItemFocused.Render("Include reviewer MRs") + "\n")
+	sb.WriteString(w.renderGeneralToggle(generalCursorReviewerMRs, "Include reviewer MRs", w.scope.reviewerMRs))
+	sb.WriteString(w.renderGeneralToggle(generalCursorAssignedMRs,
+		"Include MRs assigned to me in any project", w.scope.assignedMRs))
 	return sb.String()
+}
+
+// renderGeneralToggle renders one General tab row: its checkbox and label,
+// the label highlighted when the cursor is on it.
+func (w settingsWidget) renderGeneralToggle(cursor int, label string, on bool) string {
+	markerStyled := w.styles.PopupItemMarkerOff.Render(markerUnchecked)
+	if on {
+		markerStyled = w.styles.PopupItemMarkerOn.Render(markerChecked)
+	}
+	labelStyle := w.styles.PopupItem
+	if w.generalCursor == cursor {
+		labelStyle = w.styles.PopupItemFocused
+	}
+	return "  " + markerStyled + " " + labelStyle.Render(label) + "\n"
 }
 
 // filterNumColumns is the three side-by-side list columns on the Filters tab

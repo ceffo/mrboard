@@ -99,6 +99,7 @@ func New(_ context.Context, cfg *config.AppConfig) (*Core, error) {
 		Sources:           sources,
 		ExcludedAuthors:   adptCfg.ExcludedAuthors,
 		ReviewerUsernames: deriveReviewerUsernames(sources, adptCfg.CurrentUser),
+		AssigneeUsername:  adptCfg.CurrentUser,
 		ClaimSettle:       gitlabadpt.DefaultClaimSettle,
 		GitAttributes:     attrsCache,
 	})

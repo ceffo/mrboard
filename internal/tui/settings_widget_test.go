@@ -33,7 +33,7 @@ func newTestSettingsWidget() settingsWidget {
 		userMap,
 		domain.FilterCriteria{},
 		viewState,
-		false,
+		fetchScopeSettings{assignedMRs: true},
 		sortByRepoIID, false,
 		"default", themeModeAuto,
 		styles, DefaultSettingsKeyMap,

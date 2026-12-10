@@ -32,6 +32,9 @@ type Config struct {
 	Sources           []mrsvc.Source
 	ExcludedAuthors   []string
 	ReviewerUsernames []string
+	// AssigneeUsername is the user whose assigned MRs FetchOptions.IncludeAssignedMRs
+	// lists, in any project. Empty lists none.
+	AssigneeUsername string
 	// ClaimSettle is the pause between appending an approver claim and re-reading the
 	// ledger to see whether it won. Zero skips the pause.
 	ClaimSettle time.Duration
@@ -65,7 +68,8 @@ func (a *GitLabAdapter) FetchAll(ctx context.Context, opts mrsvc.FetchOptions) (
 	logger := ilog.FromContext(ctx)
 	fetchStart := time.Now()
 	logger.Info("gitlab: fetch start", "sources", len(a.cfg.Sources), "excluded_authors", a.cfg.ExcludedAuthors,
-		"include_reviewer_mrs", opts.IncludeReviewerMRs, "merged_since", opts.MergedSince)
+		"include_reviewer_mrs", opts.IncludeReviewerMRs, "include_assigned_mrs", opts.IncludeAssignedMRs,
+		"merged_since", opts.MergedSince)
 
 	// Stage 1: list — fetch all sources via the thin (no-discussions) query, return
 	// raw REST stubs, raw thin GraphQL MRs, and primary-source keys. With
@@ -167,12 +171,25 @@ func (a *GitLabAdapter) listStage(
 	}
 
 	listStart := time.Now()
+	var assigned sourceResult
+	assignedDone := make(chan struct{})
+	go func() {
+		defer close(assignedDone)
+		if opts.IncludeAssignedMRs {
+			assigned = a.listAssignedMRs(ctx, logger)
+		}
+	}()
 	rawMRs, gqlRawMRs, errs = a.listAllMRs(ctx, primaryExclusion)
+	<-assignedDone
+	rawMRs = append(rawMRs, assigned.raw...)
+	gqlRawMRs = append(gqlRawMRs, assigned.gqlRaw...)
+	errs = append(errs, assigned.errs...)
 	logger.Info("gitlab: source listing done",
-		"raw", len(rawMRs), "gql_raw", len(gqlRawMRs), "source_errors", len(errs),
-		"duration", ilog.FmtDur(time.Since(listStart)))
+		"raw", len(rawMRs), "gql_raw", len(gqlRawMRs), "assigned", len(assigned.raw)+len(assigned.gqlRaw),
+		"source_errors", len(errs), "duration", ilog.FmtDur(time.Since(listStart)))
 
 	// Capture keys before appending reviewer MRs so we can distinguish them later.
+	// Assigned MRs are the board's own, so they count as primary.
 	primaryKeys = make(map[mrKey]bool, len(rawMRs)+len(gqlRawMRs))
 	for _, mr := range gqlRawMRs {
 		primaryKeys[mrKey{ProjectID: parseGIDNumericSafe(mr.Project.ID), IID: parseIIDSafe(mr.IID)}] = true

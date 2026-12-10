@@ -16,7 +16,7 @@ import (
 )
 
 func buildFetchCmd() *cobra.Command {
-	var reviewerMRs bool
+	var reviewerMRs, assignedMRs bool
 	var cold bool
 	var filtered bool
 	var view string
@@ -37,9 +37,7 @@ func buildFetchCmd() *cobra.Command {
 				}
 				opts.mergedSince = since
 			}
-			if cmd.Flags().Changed("reviewer-mrs") {
-				opts.reviewerMRsOverride = &reviewerMRs
-			}
+			opts.scope = scopeOverridesFromFlags(cmd, &reviewerMRs, &assignedMRs)
 			if cmd.Flags().Changed("view") {
 				mode, err := parseViewMode(view)
 				if err != nil {
@@ -54,8 +52,7 @@ func buildFetchCmd() *cobra.Command {
 		"apply the TUI's saved view mode, filters and sort, as the board does")
 	cmd.Flags().StringVar(&view, "view", "",
 		"override the saved view mode: \"mine\" or \"all\" (implies --filtered)")
-	cmd.Flags().BoolVar(&reviewerMRs, "reviewer-mrs", false,
-		"include reviewer-sourced MRs (default: the TUI's saved setting)")
+	addScopeFlags(cmd, &reviewerMRs, &assignedMRs)
 	cmd.Flags().BoolVar(&cold, "cold", false,
 		"ignore the on-disk snapshot, merged snapshot and .gitattributes caches and recompute every MR "+
 			"from scratch, bypassing incremental fetch (docs/adr/0005)")
@@ -74,15 +71,14 @@ func buildFetchCmd() *cobra.Command {
 // own fetch, so reviewer-state and other discussion-derived bugs can be
 // reproduced from the CLI without driving the interactive board.
 type fetchCmdOptions struct {
-	// reviewerMRsOverride, when set, replaces the TUI's saved IncludeReviewerMRs
-	// setting for this run.
-	reviewerMRsOverride *bool
+	// scope replaces the TUI's saved fetch-scope settings for this run.
+	scope fetchScopeOverrides
 	// cold, when true, fetches with no Previous snapshot and bypasses the
 	// adapter's .gitattributes cache — every MR is recomputed from scratch
 	// instead of reusing the on-disk caches.
 	cold bool
 	// filtered, when true, runs the fetched MRs through the same filter and sort
-	// the board applies, using the TUI's saved state.
+	// the board applies, using the TUI's saved state, sprint filter included.
 	filtered bool
 	// viewOverride, when set, replaces the saved view mode and implies filtered.
 	viewOverride *domain.ViewMode
@@ -113,6 +109,7 @@ func parseMergedSince(s string) (time.Time, error) {
 // fetchRequest is what one CLI fetch asks of the MR source.
 type fetchRequest struct {
 	includeReviewerMRs bool
+	includeAssignedMRs bool
 	// cold bypasses every cache: no previous snapshot is diffed against, and the
 	// adapter re-reads its own on-disk caches.
 	cold bool
@@ -145,6 +142,7 @@ func fetchMRs(ctx context.Context, c *core.Core, req fetchRequest) ([]domain.Mer
 
 	mrs, errs := c.MRSource.FetchAll(ctx, mrsvc.FetchOptions{
 		IncludeReviewerMRs: req.includeReviewerMRs,
+		IncludeAssignedMRs: req.includeAssignedMRs,
 		Previous:           previous,
 		Cold:               req.cold,
 		MergedSince:        req.mergedSince,
@@ -169,7 +167,8 @@ func parseViewMode(s string) (domain.ViewMode, error) {
 
 // boardFilterOptions builds the filter the board would apply for the saved
 // state. A view mode of "mine" without a current user degrades to "all", as the
-// TUI does at startup.
+// TUI does at startup. The saved sprint filter stays inert until the caller
+// sets SprintKeys.
 func boardFilterOptions(
 	state domain.AppState, viewMode domain.ViewMode, currentUser string, km domain.TicketKeyMatcher,
 ) mrsvc.FilterOptions {
@@ -187,6 +186,7 @@ func boardFilterOptions(
 		ExcludedReviewers:  state.Filter.ExcludedReviewers,
 		ExcludedTicketKeys: state.Filter.ExcludedTicketKeys,
 		ExcludeTicketless:  state.Filter.ExcludeTicketless,
+		SprintFilter:       state.SprintFilter,
 		KeyMatcher:         km,
 	}
 }
@@ -208,16 +208,10 @@ func execFetch(ctx context.Context, opts fetchCmdOptions, stdout, stderr io.Writ
 	if err != nil {
 		return fmt.Errorf("mrboard: loading app state: %w", err)
 	}
-	includeReviewerMRs := state.IncludeReviewerMRs
-	if opts.reviewerMRsOverride != nil {
-		includeReviewerMRs = *opts.reviewerMRsOverride
-	}
-
-	mrs, errs, err := fetchMRs(fetchCtx, c, fetchRequest{
-		includeReviewerMRs: includeReviewerMRs,
-		cold:               opts.cold,
-		mergedSince:        opts.mergedSince,
-	})
+	req := opts.scope.request(state)
+	req.cold = opts.cold
+	req.mergedSince = opts.mergedSince
+	mrs, errs, err := fetchMRs(fetchCtx, c, req)
 	if err != nil {
 		return err
 	}
@@ -233,7 +227,9 @@ func execFetch(ctx context.Context, opts fetchCmdOptions, stdout, stderr io.Writ
 			viewMode = *opts.viewOverride
 		}
 		km := domain.NewTicketKeyMatcher(c.Config.Jira.CaseInsensitiveTicketMatch)
-		mrs = mrsvc.FilterAndSort(mrs, boardFilterOptions(state, viewMode, c.Config.CurrentUser, km))
+		filter := boardFilterOptions(state, viewMode, c.Config.CurrentUser, km)
+		filter.SprintKeys = savedSprintKeys(fetchCtx, c, state, stderr)
+		mrs = mrsvc.FilterAndSort(mrs, filter)
 	}
 	if opts.needsMyReview {
 		mrs = needingReviewBy(mrs, c.Config.CurrentUser)

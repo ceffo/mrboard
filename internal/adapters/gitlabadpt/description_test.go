@@ -85,6 +85,22 @@ func (f *fakeDescriptionClient) FetchUserMergedMRsGraphQL(
 	panic("not implemented")
 }
 
+func (f *fakeDescriptionClient) FetchAssignedMRsThinGraphQL(
+	_ context.Context, _ string,
+) ([]pkggitlab.GQLMergeRequest, error) {
+	panic("not implemented")
+}
+
+func (f *fakeDescriptionClient) FetchAssignedMergedMRsGraphQL(
+	_ context.Context, _ string, _ time.Time,
+) ([]pkggitlab.GQLMergeRequest, error) {
+	panic("not implemented")
+}
+
+func (f *fakeDescriptionClient) ListAssignedMRs(_ context.Context, _ string) ([]*gl.BasicMergeRequest, error) {
+	panic("not implemented")
+}
+
 func (f *fakeDescriptionClient) FetchReviewerMergedMRsGraphQL(
 	_ context.Context, _ string, _ time.Time,
 ) ([]pkggitlab.GQLMergeRequest, error) {

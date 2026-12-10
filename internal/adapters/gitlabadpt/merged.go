@@ -12,8 +12,9 @@ import (
 	pkggitlab "github.com/ceffo/mrboard/pkg/gitlab"
 )
 
-// mergedListing is one merged-since listing call: a source ID, or a reviewer
-// username when reviewer MRs are included.
+// mergedListing is one merged-since listing call: a source ID, the assignee
+// username when assigned MRs are included, or a reviewer username when reviewer
+// MRs are included.
 type mergedListing struct {
 	label    string
 	id       string
@@ -36,6 +37,11 @@ func (a *GitLabAdapter) mergedListings(opts mrsvc.FetchOptions) ([]mergedListing
 				return nil, fmt.Errorf("merged source: unknown type %q", src.Type)
 			}
 		}
+	}
+	if opts.IncludeAssignedMRs && a.cfg.AssigneeUsername != "" {
+		out = append(out, mergedListing{
+			label: "assigned", id: a.cfg.AssigneeUsername, list: a.client.FetchAssignedMergedMRsGraphQL,
+		})
 	}
 	if opts.IncludeReviewerMRs {
 		for _, u := range a.cfg.ReviewerUsernames {

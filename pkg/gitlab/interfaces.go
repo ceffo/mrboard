@@ -28,6 +28,14 @@ type MRLister interface {
 		ctx context.Context, username string, mergedAfter time.Time,
 	) ([]GQLMergeRequest, error)
 	FetchGroupMergedMRsGraphQL(ctx context.Context, groupID string, mergedAfter time.Time) ([]GQLMergeRequest, error)
+	// FetchAssignedMRsThinGraphQL, ListAssignedMRs and FetchAssignedMergedMRsGraphQL
+	// list the MRs a user is assigned to in any project: the thin open listing,
+	// its REST fallback, and the merged-since listing.
+	FetchAssignedMRsThinGraphQL(ctx context.Context, username string) ([]GQLMergeRequest, error)
+	ListAssignedMRs(ctx context.Context, username string) ([]*gl.BasicMergeRequest, error)
+	FetchAssignedMergedMRsGraphQL(
+		ctx context.Context, username string, mergedAfter time.Time,
+	) ([]GQLMergeRequest, error)
 }
 
 // MREnricher covers enrichment: fetching full details for a single MR.

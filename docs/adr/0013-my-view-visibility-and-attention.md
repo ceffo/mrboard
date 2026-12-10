@@ -59,3 +59,8 @@ against real data without the TUI.
   attention is not a filter. A count belongs there only if a clear place for it is decided first.
 - **Sprint filtering is not part of `fetch --filtered`.** It needs Jira data the command does not
   load.
+
+## Amendment (ADR-0020)
+
+`fetch --filtered` now applies the saved sprint filter: the sprint filter is persisted, and the
+command reads the active sprint through the ticket port. The non-goal above no longer holds.

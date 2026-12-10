@@ -199,6 +199,7 @@ opposite, so it is not a `fetch` mode.
 | `--no-filters` | bool | off | Ignore the TUI's saved header filters and view scope (a `--view` still applies) |
 | `--view` | `mine`, `all` | saved | Override the saved view scope, as in `fetch` |
 | `--reviewer-mrs` | bool | saved | Override the saved reviewer-MRs setting, as in `fetch` |
+| `--assigned-mrs` | bool | saved | Override the saved assigned-MRs setting, as in `fetch` (ADR-0020) |
 | `--cold` | bool | off | Bypass the snapshot cache, as in `fetch` |
 
 The TUI's saved header filters apply by default — every one except sprint, per "Load population".

@@ -118,7 +118,7 @@ graph TD
 ```
 
 `mrboard load` (`internal/cmd/mrboard/load.go`) calls the same core fetch as `mrboard fetch`
-(snapshot cache, saved reviewer-MRs setting) with `MergedSince` set to the sprint start, then
+(snapshot cache, saved reviewer-MRs and assigned-MRs settings) with `MergedSince` set to the sprint start, then
 `ComputeLoad` and `tui.RenderLoad`, or serialises the rows with `--json`. It errors when no sprint
 can be scoped. Its `--group`, `--sort` and `--remaining` flags are never persisted. `mrboard fetch
 --merged-since` drives the same merged listing without the ticket port. The keys `fetch` prints are

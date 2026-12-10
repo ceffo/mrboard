@@ -49,6 +49,13 @@ type AppState struct {
 	ThemeMode          string         `yaml:"theme_mode"` // "" means "auto"
 	Filter             FilterCriteria `yaml:"filter,omitempty"`
 	IncludeReviewerMRs bool           `yaml:"include_reviewer_mrs,omitempty"`
+	// ExcludeAssignedMRs turns off listing the MRs the current user is assigned
+	// to in any project. Listing them is the default, so the zero value — and a
+	// file written before the setting existed — keeps it on.
+	ExcludeAssignedMRs bool `yaml:"exclude_assigned_mrs,omitempty"`
+	// SprintFilter is the header's sprint quick filter (S): only MRs whose ticket
+	// is in the active sprint are shown. ViewMode is its "me" counterpart.
+	SprintFilter bool `yaml:"sprint_filter,omitempty"`
 	// The TUI's review load view settings (docs/adr/0015, "TUI display mode").
 	// Empty means the default: grouped by person, sorted by size. `mrboard load`
 	// ignores them; its flags are its only input.

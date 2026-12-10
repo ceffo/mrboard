@@ -169,3 +169,9 @@ Six `Styles` fields carry it — `HeaderFilterBar`, `HeaderFilterScope`, `Header
 - The bar is wider than the tags it replaced, so on a terminal under roughly 64 columns the app
   name is usually absent. That trade is intentional — at that width you would rather know what
   the board is hiding than read the word `mrboard`.
+
+## Amendment (ADR-0020)
+
+`exclude_assigned_mrs` is a second fetch scope on the General tab and stays out of the bar for the
+same reason as `include_reviewer_mrs`. The sprint scope (`S`) now persists in `state.yaml` as
+`sprint_filter`, alongside the view scope's `view_mode`.

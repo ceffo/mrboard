@@ -335,6 +335,7 @@ type Model struct {
 	filteredTicket     string
 	filteredAuthor     string
 	includeReviewerMRs bool
+	includeAssignedMRs bool // list the MRs the current user is assigned to in any project
 	reviewerMRsInStore bool // true once allMRs contains reviewer-source MRs
 	fetchCancel        context.CancelFunc
 	baseCtx            context.Context
@@ -487,6 +488,8 @@ func New(
 		sortDesc:           st.SortDesc,
 		filter:             st.Filter,
 		includeReviewerMRs: st.IncludeReviewerMRs,
+		includeAssignedMRs: !st.ExcludeAssignedMRs,
+		sprintFilterActive: st.SprintFilter && keys.Sprint.Enabled(),
 		baseCtx:            ctx,
 		logger:             logger,
 		snapshotStore:      snapStore,
@@ -534,7 +537,7 @@ func New(
 func (m Model) Init() tea.Cmd {
 	return tea.Batch(
 		m.sp.Init(),
-		makeFetchCmd(m.baseCtx, m.src, m.includeReviewerMRs, m.allMRs),
+		makeFetchCmd(m.baseCtx, m.src, m.fetchScope(), m.allMRs),
 		tickCmd(),
 		refreshTickCmd(m.refreshInterval, m.refreshGen),
 		makeResolveTeamCmd(m.baseCtx, m.src, m.cfg),
@@ -560,15 +563,26 @@ func (m Model) sprintFetchCmd() tea.Cmd {
 // The cancel is also called via defer inside the goroutine once the fetch finishes.
 // previous is the last-known snapshot (nil on a cold boot), passed through so the
 // adapter can skip re-fetching unchanged MRs (docs/adr/0005, "Two-phase conditional fetch").
-func makeFetchCmd(base context.Context, src mrsvc.MergeRequestSource, includeReviewerMRs bool,
+// scope carries the fetch-scope settings (see Model.fetchScope).
+func makeFetchCmd(base context.Context, src mrsvc.MergeRequestSource, scope mrsvc.FetchOptions,
 	previous []domain.MergeRequest,
 ) tea.Cmd {
 	ctx, cancel := context.WithTimeout(base, fetchTimeout)
 	fetchStartedAt := time.Now()
+	scope.Previous = previous
 	return func() tea.Msg {
 		defer cancel()
-		mrs, errs := src.FetchAll(ctx, mrsvc.FetchOptions{IncludeReviewerMRs: includeReviewerMRs, Previous: previous})
+		mrs, errs := src.FetchAll(ctx, scope)
 		return FetchResultMsg{MRs: mrs, Errors: errs, FetchStartedAt: fetchStartedAt}
+	}
+}
+
+// fetchScope is the FetchOptions the fetch-scope settings ask for: which MRs
+// beyond the configured sources a fetch lists.
+func (m Model) fetchScope() mrsvc.FetchOptions {
+	return mrsvc.FetchOptions{
+		IncludeReviewerMRs: m.includeReviewerMRs,
+		IncludeAssignedMRs: m.includeAssignedMRs,
 	}
 }
 
@@ -613,7 +627,7 @@ func (m *Model) startFetch() tea.Cmd {
 	m.fetchSeq++
 	seq := m.fetchSeq
 	src := m.src
-	includeReviewerMRs := m.includeReviewerMRs
+	opts := m.fetchScope()
 	mergedSince := m.loadMergedSince()
 	previous := m.allMRs
 	if !mergedSince.IsZero() && mergedSince.Equal(m.mergedSince) {
@@ -623,12 +637,8 @@ func (m *Model) startFetch() tea.Cmd {
 	fetchStartedAt := time.Now()
 	return func() tea.Msg {
 		defer cancel()
-		mrs, errs := src.FetchAll(ctx, mrsvc.FetchOptions{
-			IncludeReviewerMRs: includeReviewerMRs,
-			Previous:           previous,
-			ForceStale:         forceStale,
-			MergedSince:        mergedSince,
-		})
+		opts.Previous, opts.ForceStale, opts.MergedSince = previous, forceStale, mergedSince
+		mrs, errs := src.FetchAll(ctx, opts)
 		return FetchResultMsg{
 			MRs: mrs, Errors: errs, FetchStartedAt: fetchStartedAt, Seq: seq, MergedSince: mergedSince,
 		}
@@ -1200,6 +1210,7 @@ func (m Model) handleKeyBoard(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case m.keys.Sprint.Match(msg):
 		m.sprintFilterActive = !m.sprintFilterActive
 		m.applyMRFilter()
+		m.saveState()
 	case m.keys.ToggleView.Match(msg):
 		m.toggleView()
 	case m.keys.Load.Match(msg):
@@ -1337,7 +1348,7 @@ func (m *Model) openSettings(initialTab settingsTab) {
 		m.userMap,
 		m.filter,
 		viewState,
-		m.includeReviewerMRs,
+		fetchScopeSettings{reviewerMRs: m.includeReviewerMRs, assignedMRs: m.includeAssignedMRs},
 		m.sortField,
 		m.sortDesc,
 		m.themeName, m.themeMode,
@@ -1359,8 +1370,12 @@ func (m Model) handleSettingsApplied(msg SettingsAppliedMsg) (tea.Model, tea.Cmd
 	}
 	m.sprintFilterActive = msg.SprintFilter && m.keys.Sprint.Enabled()
 
-	reviewerFetchNeeded := msg.IncludeReviewerMRs && !m.includeReviewerMRs && !m.reviewerMRsInStore
+	// Assigned MRs are not told apart once fetched, so changing their scope either
+	// way needs a fetch to add or drop them.
+	fetchNeeded := (msg.IncludeReviewerMRs && !m.includeReviewerMRs && !m.reviewerMRsInStore) ||
+		msg.IncludeAssignedMRs != m.includeAssignedMRs
 	m.includeReviewerMRs = msg.IncludeReviewerMRs
+	m.includeAssignedMRs = msg.IncludeAssignedMRs
 
 	sortChanged := m.sortField.stateKey() != msg.SortField || m.sortDesc != msg.SortDesc
 	m.sortField = sortFieldFromState(msg.SortField)
@@ -1386,7 +1401,7 @@ func (m Model) handleSettingsApplied(msg SettingsAppliedMsg) (tea.Model, tea.Cmd
 	m.applyMRFilter()
 	m.saveState()
 
-	if reviewerFetchNeeded {
+	if fetchNeeded {
 		m.isRefreshing = true
 		return m, tea.Batch(m.sp.Init(), m.startFetch())
 	}
@@ -2500,6 +2515,8 @@ func (m *Model) saveState() {
 		ThemeMode:          m.themeMode,
 		Filter:             m.filter,
 		IncludeReviewerMRs: m.includeReviewerMRs,
+		ExcludeAssignedMRs: !m.includeAssignedMRs,
+		SprintFilter:       m.sprintFilterActive,
 		LastSeenVersion:    m.lastSeen,
 	}); err != nil {
 		m.logger.Error("statestore: save failed", "err", err)
