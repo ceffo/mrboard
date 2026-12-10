@@ -43,6 +43,10 @@ only while the card is unfocused so focus styling keeps priority. The highlight 
 the view mode: it also appears in the all-MRs view. The board computes it from `current_user`;
 without one nothing is highlighted.
 
+*Amended:* the warning-colored border and `Styles.CardAttention` are gone. It competed with the
+selected card's frame, and ADR-0017's lanes already show whose turn it is. `NeedsAttention` now only
+orders cards within a lane.
+
 **`mrboard fetch`.** The JSON gains `roles` and `needs_attention`, relative to `current_user`, and
 `--filtered` / `--view mine|all` apply the saved board filters, so both rules can be checked
 against real data without the TUI.

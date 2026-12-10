@@ -62,8 +62,9 @@ Rework covers both GitLab review outcomes a team uses to send work back: a revie
 Reviewing mixes reviews the user owes with reviews they finished. `AwaitsReviewFrom(username)` tells
 them apart: on a non-draft MR the user does not own, they are a required reviewer who has not
 started, or the author asked them to review again. Those cards, like the owner's Rework and Approved
-cards, carry the attention highlight (`NeedsAttention`), and the lane layout sorts highlighted cards
-to the top of each lane.
+cards, need the user (`NeedsAttention`), and the lane layout sorts them to the top of each lane.
+No border or colour marks them: the lane and the sort order already say whose turn it is, and a
+second coloured outline competed with the selected card's frame.
 
 ### Review state comes from GitLab, not from note text
 
