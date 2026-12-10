@@ -190,9 +190,11 @@ func TestHelp_ShowsUnavailableActionsWithReason(t *testing.T) {
 
 	_, screen := screenAfter(t, m, "?")
 
-	for _, want := range []string{"review load", settingBoardID, "sprint filter", "open jira", "jira.instance_url"} {
+	for _, want := range []string{"review load ·", "sprint filter ·", "open jira ·"} {
 		assert.Contains(t, screen, want)
 	}
+	assert.Contains(t, helpRowText(t, m, "review load"), settingBoardID)
+	assert.Contains(t, helpRowText(t, m, "open jira"), "jira.instance_url")
 }
 
 func TestFooter_NeverShowsUnavailableActions(t *testing.T) {

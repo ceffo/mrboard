@@ -194,10 +194,7 @@ func (h helpModalWidget) newsLines() []string {
 	if len(feed.releases) == 0 {
 		return []string{h.styles.HelpUnavailable.Render("no changelog in this build")}
 	}
-	wrap := newsTextWidth
-	if limit := h.maxRowWidth(); limit > 0 {
-		wrap = min(wrap, max(limit-lip.Width(newsIndent)-newsTagWidth-lip.Width(newsTagGap), 1))
-	}
+	wrap := max(h.bodyWidth()-lip.Width(newsIndent)-newsTagWidth-lip.Width(newsTagGap), 1)
 
 	var lines []string
 	for i, r := range feed.releases {

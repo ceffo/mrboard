@@ -60,29 +60,27 @@ var (
 	actHelpPrevTab = Act("shift+tab", "prev tab", PriorityModal, CategoryView)
 	actHelpUp      = Act("↑/k", "up", PriorityCore, CategoryNavigate, "up", "k")
 	actHelpDown    = Act("↓/j", "down", PriorityCore, CategoryNavigate, "down", "j")
-	actHelpRun     = Act("↵", "run", PriorityCore, CategoryAct, "enter")
 )
 
 // HelpKeyMap holds the keybindings of the help's Keys tab while browsing it.
+// The tab is a reference laid out in columns, so it turns whole pages.
 type HelpKeyMap struct {
-	Up      Action
-	Down    Action
-	Run     Action
-	Filter  Action
-	NextTab Action
-	PrevTab Action
-	Close   Action
+	PrevPage Action
+	NextPage Action
+	Filter   Action
+	NextTab  Action
+	PrevTab  Action
+	Close    Action
 }
 
 // DefaultHelpKeyMap is the default binding set for the help's Keys tab.
 var DefaultHelpKeyMap = HelpKeyMap{
-	Up:      actHelpUp,
-	Down:    actHelpDown,
-	Run:     actHelpRun,
-	Filter:  Act("/", "filter", PriorityCommon, CategoryView),
-	NextTab: actHelpNextTab,
-	PrevTab: actHelpPrevTab,
-	Close:   actHelpClose,
+	PrevPage: Act("↑/k/pgup", "prev page", PriorityCore, CategoryNavigate, "up", "k", "pgup"),
+	NextPage: Act("↓/j/pgdn", "next page", PriorityCore, CategoryNavigate, "down", "j", "pgdown"),
+	Filter:   Act("/", "filter", PriorityCommon, CategoryView),
+	NextTab:  actHelpNextTab,
+	PrevTab:  actHelpPrevTab,
+	Close:    actHelpClose,
 }
 
 // HelpCtx sits on top of the stack while the help's Keys tab is open; it owns
@@ -90,7 +88,7 @@ var DefaultHelpKeyMap = HelpKeyMap{
 var HelpCtx = NewContext("help", "Help", &DefaultHelpKeyMap,
 	WithModal(),
 	WithOpenedBy(&DefaultBaseKeyMap.Help),
-	WithFooterGroup("↑↓", "move", &DefaultHelpKeyMap.Up, &DefaultHelpKeyMap.Down),
+	WithFooterGroup("↑↓", "page", &DefaultHelpKeyMap.PrevPage, &DefaultHelpKeyMap.NextPage),
 )
 
 // HelpLegendKeyMap holds the keybindings of the help's Legend tab, which only
@@ -140,28 +138,26 @@ var HelpNewsCtx = NewContext("help-news", "Help", &DefaultHelpNewsKeyMap,
 )
 
 // HelpFilterKeyMap holds the keybindings of the Keys tab's filter input.
-// Navigation is arrow-only: j/k and every other printable key, ? included,
-// type into the filter.
+// Paging is arrow-only: j/k and every other printable key, ? included, type
+// into the filter.
 type HelpFilterKeyMap struct {
-	Up    Action
-	Down  Action
-	Run   Action
-	Clear Action
+	PrevPage Action
+	NextPage Action
+	Clear    Action
 }
 
 // DefaultHelpFilterKeyMap is the default binding set for the help's filter.
 var DefaultHelpFilterKeyMap = HelpFilterKeyMap{
-	Up:    Act("↑", "up", PriorityCore, CategoryNavigate, "up"),
-	Down:  Act("↓", "down", PriorityCore, CategoryNavigate, "down"),
-	Run:   actHelpRun,
-	Clear: Act("esc", "clear filter", PriorityCore, CategoryGeneral),
+	PrevPage: Act("↑/pgup", "prev page", PriorityCore, CategoryNavigate, "up", "pgup"),
+	NextPage: Act("↓/pgdn", "next page", PriorityCore, CategoryNavigate, "down", "pgdown"),
+	Clear:    Act("esc", "clear filter", PriorityCore, CategoryGeneral),
 }
 
 // HelpFilterCtx sits on top of the stack while the Keys tab's filter is being
 // typed; it captures text.
 var HelpFilterCtx = NewContext("help-filter", "Help filter", &DefaultHelpFilterKeyMap,
 	WithCapturesText(),
-	WithFooterGroup("↑↓", "move", &DefaultHelpFilterKeyMap.Up, &DefaultHelpFilterKeyMap.Down),
+	WithFooterGroup("↑↓", "page", &DefaultHelpFilterKeyMap.PrevPage, &DefaultHelpFilterKeyMap.NextPage),
 )
 
 // BoardKeyMap contains all keybindings for board mode.

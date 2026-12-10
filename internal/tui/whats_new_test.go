@@ -416,7 +416,7 @@ func TestWhatsNew_KeysOfUnseenEntriesAreMarkedOnTheKeysTab(t *testing.T) {
 
 func TestWhatsNew_AKeyFromASeenEntryIsNotMarked(t *testing.T) {
 	m, _ := newsModel(t, newsV038, upgraded(newsV038), newsReleases())
-	m = tap(t, m, "?")
+	m = tap(t, uncapHelp(m), "?")
 	require.Equal(t, helpTabKeys, m.helpModal.tab)
 
 	assert.NotContains(t, rowLine(t, strings.Split(helpScreen(m), "\n"), "actions"), newsBadge)
@@ -424,12 +424,13 @@ func TestWhatsNew_AKeyFromASeenEntryIsNotMarked(t *testing.T) {
 
 func TestWhatsNew_MarkersStayForTheSessionAndGoAtTheNextLaunch(t *testing.T) {
 	m, store := newsModel(t, newsV038, upgraded(newsV037), newsReleases())
-	m = tap(t, tap(t, m, "?"), "tab") // leaving What's new marks it seen
+	m = tap(t, tap(t, uncapHelp(m), "?"), "tab") // leaving What's new marks it seen
 	m = tap(t, tap(t, m, "esc"), "?")
 	assert.Contains(t, rowLine(t, strings.Split(helpScreen(m), "\n"), "actions"), newsBadge,
 		"the reader who just left What's new is still looking for the new keys")
 
 	next, _ := newsModel(t, newsV038, store.state, newsReleases())
+	next = uncapHelp(next)
 	next = tap(t, next, "?")
 
 	assert.NotContains(t, rowLine(t, strings.Split(helpScreen(next), "\n"), "actions"), newsBadge)
@@ -439,8 +440,9 @@ func TestWhatsNew_MarkersStayForTheSessionAndGoAtTheNextLaunch(t *testing.T) {
 func rowLine(t *testing.T, lines []string, label string) string {
 	t.Helper()
 	for _, l := range lines {
-		if strings.Contains(l, "  "+label) {
-			return l
+		if _, after, ok := strings.Cut(l, "  "+label); ok {
+			cell, _, _ := strings.Cut(after, helpColumnGap)
+			return label + cell
 		}
 	}
 	require.Failf(t, "row not found", "no help row labelled %q", label)

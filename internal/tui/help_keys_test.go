@@ -1,84 +1,20 @@
 package tui
 
 import (
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ceffo/mrboard/internal/config"
 )
 
-// markedRow is the Keys row the cursor is on, as drawn: the line carrying the
-// cursor marker, without it.
-func markedRow(t *testing.T, m Model) string {
-	t.Helper()
-	var marked []string
-	for _, line := range strings.Split(plainScreen(m), "\n") {
-		if _, after, ok := strings.Cut(line, "▸ "); ok {
-			marked = append(marked, strings.TrimSpace(strings.Split(after, "│")[0]))
-		}
-	}
-	require.Len(t, marked, 1, "exactly one row carries the cursor")
-	return marked[0]
-}
-
-// moveToRow presses down until the cursor is on the row labelled label.
-func moveToRow(t *testing.T, m Model, label string) Model {
-	t.Helper()
-	for range 100 {
-		if strings.Contains(markedRow(t, m), label) {
-			return m
-		}
-		m = tap(t, m, "down")
-	}
-	require.Failf(t, "row not found", "no Keys row labelled %q", label)
-	return m
-}
-
-// --- cursor ---
-
-func TestHelpKeys_CursorStartsOnTheFirstRowAndFollowsTheArrows(t *testing.T) {
-	m := helpOpen(t)
-	first := markedRow(t, m)
-
-	m = tap(t, m, "down")
-	second := markedRow(t, m)
-	m = tap(t, m, "up")
-
-	assert.NotEqual(t, first, second)
-	assert.Equal(t, first, markedRow(t, m))
-}
-
-func TestHelpKeys_CursorStopsAtBothEnds(t *testing.T) {
-	m := helpOpen(t)
-	first := markedRow(t, m)
-
-	m = tap(t, m, "up")
-	assert.Equal(t, first, markedRow(t, m), "up on the first row stays on it")
-
-	rows := len(m.helpModal.rows(m.baseStack()))
-	for range rows + 5 {
-		m = tap(t, m, "down")
-	}
-	last := markedRow(t, m)
-	m = tap(t, m, "down")
-
-	assert.Equal(t, last, markedRow(t, m), "down on the last row stays on it")
-}
-
-func TestHelpKeys_JAndKMoveTheCursorToo(t *testing.T) {
-	m := helpOpen(t)
-	first := markedRow(t, m)
-
-	m = tap(t, m, "j")
-	moved := markedRow(t, m)
-	m = tap(t, m, "k")
-
-	assert.NotEqual(t, first, moved)
-	assert.Equal(t, first, markedRow(t, m))
-}
+// --- layout ---
 
 func TestHelpKeys_ListsEveryReachableActionGroupedByCategory(t *testing.T) {
 	m := helpOpen(t)
@@ -95,95 +31,125 @@ func TestHelpKeys_UnavailableActionsStayDimmedWithTheirReason(t *testing.T) {
 
 	screen := plainScreen(m)
 
-	assert.Contains(t, screen, "review load · "+reasonNoSprintBoard)
-	assert.Contains(t, screen, "notify · "+reasonNoNotifier)
+	assert.Contains(t, screen, "review load ·")
+	assert.Contains(t, screen, "notify ·")
+	assert.Equal(t, "review load · "+reasonNoSprintBoard, helpRowText(t, m, "review load"))
+	assert.Equal(t, "notify · "+reasonNoNotifier, helpRowText(t, m, "notify"))
 }
 
-func TestHelpKeys_ShortTerminalWindowsTheListAroundTheCursor(t *testing.T) {
+// helpRowText is the Keys row labelled label as drawn in a column wide enough
+// for it not to wrap, its key left out.
+func helpRowText(t *testing.T, m Model, label string) string {
+	t.Helper()
+	for _, s := range m.helpModal.sections(m.baseStack()) {
+		for _, e := range s.entries {
+			if e.label == label {
+				lines := m.helpModal.renderRow(e, 0, unwrappedRowWidth)
+				require.Len(t, lines, 1)
+				_, text, _ := strings.Cut(ansi.Strip(lines[0]), helpKeyGap)
+				return strings.TrimSpace(text)
+			}
+		}
+	}
+	require.Failf(t, "row not found", "no Keys row labelled %q", label)
+	return ""
+}
+
+// unwrappedRowWidth is a column wide enough for any Keys row.
+const unwrappedRowWidth = 500
+
+func TestHelpKeys_AReasonLongerThanTheColumnWrapsUnderItsRow(t *testing.T) {
+	m := uncapHelp(menuModel(t, &config.Config{}))
+	const width = 30
+	for _, s := range m.helpModal.sections(m.baseStack()) {
+		for _, e := range s.entries {
+			if e.label != "notify" {
+				continue
+			}
+			lines := m.helpModal.renderRow(e, 2, width)
+
+			assert.Greater(t, len(lines), 1)
+			for _, l := range lines {
+				assert.LessOrEqual(t, ansi.StringWidth(l), width)
+			}
+			assert.True(t, strings.HasPrefix(ansi.Strip(lines[1]), "    "), "the reason carries on under the label")
+		}
+	}
+}
+
+func TestHelpKeys_SectionsSitSideBySideInColumns(t *testing.T) {
 	m := helpOpen(t)
-	m = resize(t, m, 120, 24)
-	rows := len(m.helpModal.rows(m.baseStack()))
-	require.Greater(t, rows, m.helpModal.bodyRows(), "the fixture must overflow a 24-row terminal")
 
-	assert.Contains(t, plainScreen(m), "↓ more")
+	side := false
+	for _, line := range strings.Split(plainScreen(m), "\n") {
+		titles := 0
+		for _, title := range []string{"Navigate", "Act", "View", "General"} {
+			if slices.Contains(strings.Fields(line), title) {
+				titles++
+			}
+		}
+		side = side || titles > 1
+	}
 
-	for range rows {
+	assert.True(t, side, "a wide card puts two sections on the same lines")
+}
+
+// helpPageIndicator matches the Keys tab's page indicator.
+var helpPageIndicator = regexp.MustCompile(`page (\d+/\d+)`)
+
+// helpPage is the page indicator the Keys tab shows, "" when it has one page.
+func helpPage(m Model) string {
+	if found := helpPageIndicator.FindStringSubmatch(plainScreen(m)); found != nil {
+		return found[1]
+	}
+	return ""
+}
+
+func TestHelpKeys_ShortTerminalPagesTheColumns(t *testing.T) {
+	m := resize(t, helpOpen(t), 100, 30)
+	pages := len(m.helpModal.keysPages(m.baseStack()))
+	require.Greater(t, pages, 1, "the fixture must overflow a 100×30 terminal")
+	first := plainScreen(m)
+	assert.Equal(t, "1/"+strconv.Itoa(pages), helpPage(m))
+
+	m = tap(t, m, "down")
+
+	assert.Equal(t, "2/"+strconv.Itoa(pages), helpPage(m))
+	assert.NotEqual(t, first, plainScreen(m))
+
+	for _, k := range []string{"k", "pgdown", "j", "pgup", "up"} {
+		m = tap(t, m, k)
+	}
+	assert.Equal(t, first, plainScreen(m), "j/k and pgup/pgdn turn pages too")
+}
+
+func TestHelpKeys_PagingStopsAtBothEnds(t *testing.T) {
+	m := resize(t, helpOpen(t), 100, 30)
+	pages := len(m.helpModal.keysPages(m.baseStack()))
+
+	m = tap(t, m, "up")
+	assert.Equal(t, "1/"+strconv.Itoa(pages), helpPage(m), "up on the first page stays on it")
+
+	for range pages + 2 {
 		m = tap(t, m, "down")
 	}
 
-	assert.Contains(t, plainScreen(m), "↑ more")
-	assert.NotContains(t, plainScreen(m), "↓ more")
-	assert.NotEmpty(t, markedRow(t, m), "the cursor row is always on screen")
+	assert.Equal(t, strconv.Itoa(pages)+"/"+strconv.Itoa(pages), helpPage(m), "down on the last page stays on it")
 }
 
-// --- running a row ---
+func TestHelpKeys_OnePageNeedsNoIndicator(t *testing.T) {
+	assert.Empty(t, helpPage(helpOpen(t)))
+}
 
-func TestHelpKeys_EnterClosesHelpAndRunsTheHighlightedAction(t *testing.T) {
-	m := moveToRow(t, helpOpen(t), labelOpenMR)
+func TestHelpKeys_EnterRunsNothing(t *testing.T) {
+	m := helpOpen(t)
 	desk := fakeDesktop(t)
 
 	m, cmd := pressAndRun(t, m, "enter")
 	m, _ = settle(t, m, cmd)
 
-	assert.False(t, m.showHelp, "running an action closes the help")
-	assert.Equal(t, []string{menuMRURL}, desk.opened)
-}
-
-func TestHelpKeys_EnterRunsTheActionsOwnImplementation(t *testing.T) {
-	m := moveToRow(t, helpOpen(t), labelDiff)
-
-	m, _ = pressAndRun(t, m, "enter")
-
-	assert.False(t, m.showHelp)
-	assert.Equal(t, overlayKindDiffView, m.overlay.active(), "the help runs the board's own diff action")
-}
-
-func TestHelpKeys_EnterOnAnUnavailableActionClosesHelpAndGivesItsReason(t *testing.T) {
-	m := menuModel(t, &config.Config{})
-	m = tap(t, m, "?")
-	m = moveToRow(t, m, "review load")
-
-	m, cmd := pressAndRun(t, m, "enter")
-	m, _ = settle(t, m, cmd)
-
-	assert.False(t, m.showHelp)
-	assert.False(t, m.loadOpen, "an unavailable action must not run")
-	assert.Contains(t, plainScreen(m), settingBoardID, "the reason is toasted, as when the key is pressed")
-}
-
-func TestHelpKeys_EnterOnTheHelpRowKeepsHelpOpen(t *testing.T) {
-	m := moveToRow(t, helpOpen(t), "help")
-
-	m, cmd := pressAndRun(t, m, "enter")
-	m, _ = settle(t, m, cmd)
-
-	assert.True(t, m.showHelp, "help is already open: its own row runs nothing")
-}
-
-func TestHelpKeys_EnterOnQuitAsksBeforeQuitting(t *testing.T) {
-	m := moveToRow(t, helpOpen(t), "quit")
-
-	m, cmd := pressAndRun(t, m, "enter")
-	m, quit := settle(t, m, cmd)
-
-	assert.False(t, quit, "quit goes through its confirmation like the q key")
-	assert.False(t, m.showHelp)
-	assert.NotNil(t, m.quitConfirm)
-}
-
-func TestHelpKeys_RunsOverTheActionsMenuToo(t *testing.T) {
-	m := openMenu(t, menuModel(t, withTicketURL()))
-	m = tap(t, m, "?")
-	require.True(t, m.showHelp)
-	m = moveToRow(t, m, labelOpenMR)
-	desk := fakeDesktop(t)
-
-	m, cmd := pressAndRun(t, m, "enter")
-	m, _ = settle(t, m, cmd)
-
-	assert.False(t, m.showHelp)
-	assert.Nil(t, m.actionsMenu, "running an action leaves no panel behind")
-	assert.Equal(t, []string{menuMRURL}, desk.opened)
+	assert.True(t, m.showHelp, "the key list is a reference: enter does not close it")
+	assert.Empty(t, desk.opened)
 }
 
 // --- filter ---
@@ -214,7 +180,7 @@ func TestHelpKeys_FilterMatchesTheKey(t *testing.T) {
 	m := tap(t, helpOpen(t), "/")
 
 	m = typeText(t, m, "esc")
-	assert.Empty(t, m.helpModal.rows(m.baseStack()), "no board key is called esc, and the key text is matched")
+	assert.Empty(t, m.helpModal.sections(m.baseStack()), "no board key is called esc, and the key text is matched")
 
 	m = backspace(t, m)
 	m = backspace(t, m)
@@ -282,29 +248,26 @@ func TestHelpKeys_EscClearsTheFilterBeforeClosingHelp(t *testing.T) {
 	assert.False(t, m.showHelp, "the second esc closes the help")
 }
 
-func TestHelpKeys_ArrowsAndEnterWorkWhileFiltering(t *testing.T) {
-	m := tap(t, helpOpen(t), "/")
-	m = typeText(t, m, "o")
-	desk := fakeDesktop(t)
-	m = moveToRow(t, m, labelOpenMR)
+func TestHelpKeys_ArrowsTurnPagesWhileFiltering(t *testing.T) {
+	m := resize(t, tap(t, helpOpen(t), "/"), 100, 30)
+	m = typeText(t, m, "e")
+	pages := len(m.helpModal.keysPages(m.baseStack()))
+	require.Greater(t, pages, 1, "the filtered list must overflow a 100×30 terminal")
 
-	m, cmd := pressAndRun(t, m, "enter")
-	m, _ = settle(t, m, cmd)
+	m = tap(t, m, "down")
 
-	assert.False(t, m.showHelp)
-	assert.Equal(t, []string{menuMRURL}, desk.opened)
+	assert.Equal(t, "2/"+strconv.Itoa(pages), helpPage(m))
+	assert.Contains(t, plainScreen(m), "/ e▏", "the arrows page, they do not type")
 }
 
-func TestHelpKeys_EnterRunsTheFilteredRowNotTheOneItHadBefore(t *testing.T) {
-	m := tap(t, helpOpen(t), "/")
-	m = typeText(t, m, "copy")
-	desk := fakeDesktop(t)
+func TestHelpKeys_TypingReturnsToTheFirstPage(t *testing.T) {
+	m := resize(t, helpOpen(t), 100, 30)
+	m = tap(t, m, "down")
+	m = tap(t, m, "/")
 
-	m, cmd := pressAndRun(t, m, "enter")
-	_, _ = settle(t, m, cmd)
+	m = typeText(t, m, "e")
 
-	assert.Equal(t, []string{menuMRURL}, desk.copied)
-	assert.Empty(t, desk.opened)
+	assert.Equal(t, 0, m.helpModal.page)
 }
 
 func TestHelpKeys_FilterIsForgottenWhenHelpIsReopened(t *testing.T) {

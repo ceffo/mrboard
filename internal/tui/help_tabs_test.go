@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -8,11 +9,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// uncapHelp lifts the help's body-row cap, so a test reading the screen sees a
-// tab's every line instead of the window the card shows.
+// helpRoomyWidth and helpRoomyHeight are a terminal big enough for the help to
+// show every tab on one screen.
+const (
+	helpRoomyWidth  = 400
+	helpRoomyHeight = 200
+)
+
+// uncapHelp gives the model a terminal big enough for the help to show every
+// key on one page, so a test reading the screen sees them all.
 func uncapHelp(m Model) Model {
-	m.helpModal.maxBody = unboundedRows
-	return m
+	next, _ := m.Update(tea.WindowSizeMsg{Width: helpRoomyWidth, Height: helpRoomyHeight})
+	return next.(Model)
 }
 
 // helpOpen builds a board Model over the menu fixture and opens the help, its
@@ -171,11 +179,21 @@ func TestHelp_TheCardKeepsItsSizeOnEveryTabAndUnderEveryInput(t *testing.T) {
 	assert.Equal(t, want, helpShape(m), "the Legend tab")
 }
 
-func TestHelp_TheCardNeverTakesMoreThanTheBodyCap(t *testing.T) {
-	m := resize(t, menuModel(t, withTicketURL()), 140, 80)
+func TestHelp_TheCardTakesHalfTheTerminalEachWay(t *testing.T) {
+	for _, size := range [][2]int{{200, 60}, {240, 80}, {300, 50}} {
+		m := resize(t, menuModel(t, withTicketURL()), size[0], size[1])
+		m = tap(t, m, "?")
+
+		shape := helpShape(m)
+
+		assert.Equal(t, size[1]/2, len(shape), "%dx%d: half the terminal's height", size[0], size[1])
+		assert.Equal(t, size[0]/2, slices.Max(shape), "%dx%d: half the terminal's width", size[0], size[1])
+	}
+}
+
+func TestHelp_TheCardFitsAShortTerminal(t *testing.T) {
+	m := resize(t, menuModel(t, withTicketURL()), 120, 16)
 	m = tap(t, m, "?")
 
-	rows := len(helpShape(m))
-
-	assert.LessOrEqual(t, rows, helpChromeRows+helpMaxBodyRows, "a tall terminal does not make a tall card")
+	assert.Less(t, len(helpShape(m)), 16)
 }
