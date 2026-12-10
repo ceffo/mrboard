@@ -72,7 +72,7 @@ func TestExecAuto_Disabled_SkipsFetch(t *testing.T) {
 func TestExecAuto_DryRun_DoesNotWriteReviewers(t *testing.T) {
 	src := mocks.NewMockMergeRequestSource(t)
 	src.EXPECT().
-		FetchAll(mock.Anything, mrsvc.FetchOptions{IncludeReviewerMRs: false}).
+		FetchAll(mock.Anything, mrsvc.FetchOptions{IncludeAssignedMRs: true}).
 		Return([]domain.MergeRequest{eligibleMR()}, nil).Once()
 	src.EXPECT().
 		ResolveUsers(mock.Anything, []string{userAlice, userBob}).
@@ -88,7 +88,7 @@ func TestExecAuto_DryRun_DoesNotWriteReviewers(t *testing.T) {
 func TestExecAuto_AssignsReviewers(t *testing.T) {
 	src := mocks.NewMockMergeRequestSource(t)
 	src.EXPECT().
-		FetchAll(mock.Anything, mrsvc.FetchOptions{IncludeReviewerMRs: false}).
+		FetchAll(mock.Anything, mrsvc.FetchOptions{IncludeAssignedMRs: true}).
 		Return([]domain.MergeRequest{eligibleMR()}, nil).Once()
 	src.EXPECT().
 		ResolveUsers(mock.Anything, []string{userAlice, userBob}).
@@ -109,7 +109,7 @@ func TestExecAuto_AssignsReviewers(t *testing.T) {
 func TestExecAuto_SkipsMRThatGainedReviewersSinceTheFetch(t *testing.T) {
 	src := mocks.NewMockMergeRequestSource(t) // no SetReviewers EXPECT() — it would replace the live reviewers
 	src.EXPECT().
-		FetchAll(mock.Anything, mrsvc.FetchOptions{IncludeReviewerMRs: false}).
+		FetchAll(mock.Anything, mrsvc.FetchOptions{IncludeAssignedMRs: true}).
 		Return([]domain.MergeRequest{eligibleMR()}, nil).Once()
 	src.EXPECT().
 		ResolveUsers(mock.Anything, []string{userAlice, userBob}).

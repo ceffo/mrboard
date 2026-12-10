@@ -13,6 +13,7 @@ import (
 
 	"github.com/ceffo/mrboard/internal/adapters/demoadpt"
 	"github.com/ceffo/mrboard/internal/config"
+	"github.com/ceffo/mrboard/internal/domain/service/mrsvc"
 )
 
 // newDetachedHarness boots the TUI on the demo adapter with cmds configured,
@@ -32,7 +33,7 @@ func newDetachedHarness(t *testing.T, cmds []config.Command) *loadHarness {
 	h.m = New(context.Background(), cfg, h.src, h.store, a.SnapshotStore(), nil,
 		a.Tickets(), nil, nil, "dev", Options{}).WithMergedSnapshots(h.merged)
 	h.send(tea.WindowSizeMsg{Width: 160, Height: 30})
-	h.send(makeFetchCmd(context.Background(), h.src, false, nil)())
+	h.send(makeFetchCmd(context.Background(), h.src, mrsvc.FetchOptions{}, nil)())
 	require.NotNil(t, h.m.board.FocusedMR(), "demo board must focus an MR")
 	return h
 }

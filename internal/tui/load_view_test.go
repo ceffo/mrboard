@@ -71,7 +71,7 @@ func newLoadHarness(t *testing.T, state domain.AppState) *loadHarness {
 	t.Helper()
 	h := bootLoadHarness(t, state)
 	h.send(h.m.sprintFetchCmd()())
-	h.send(makeFetchCmd(context.Background(), h.src, false, nil)())
+	h.send(makeFetchCmd(context.Background(), h.src, mrsvc.FetchOptions{}, nil)())
 	return h
 }
 

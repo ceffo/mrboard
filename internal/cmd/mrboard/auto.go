@@ -61,7 +61,10 @@ func execAuto(ctx context.Context, opts autoCmdOptions) error {
 		return fmt.Errorf("mrboard: loading app state: %w", err)
 	}
 
-	mrs, errs := c.MRSource.FetchAll(updateCtx, mrsvc.FetchOptions{IncludeReviewerMRs: state.IncludeReviewerMRs})
+	mrs, errs := c.MRSource.FetchAll(updateCtx, mrsvc.FetchOptions{
+		IncludeReviewerMRs: state.IncludeReviewerMRs,
+		IncludeAssignedMRs: !state.ExcludeAssignedMRs,
+	})
 	for _, e := range errs {
 		logger.Warn("mrboard: fetch partial error", "error", e)
 	}

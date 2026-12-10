@@ -1,0 +1,5 @@
+kind: added
+text: >-
+  MRs assigned to you in any project now show on the board (on by default, toggled from the
+  settings General tab), and the sprint filter is remembered across restarts.
+keys: ["S"]

@@ -16,6 +16,11 @@ type FetchOptions struct {
 	// is a reviewer (in addition to MRs authored by configured sources).
 	IncludeReviewerMRs bool
 
+	// IncludeAssignedMRs, when true, also fetches the MRs the current user is
+	// assigned to in any project, whoever authored them. They count as the
+	// board's own MRs, not as reviewer-sourced ones.
+	IncludeAssignedMRs bool
+
 	// Previous is the last-known snapshot, keyed by domain.MRKey, that the
 	// adapter may diff against to avoid re-fetching unchanged data (see
 	// docs/adr/0005). Nil means an unconditional full fetch.

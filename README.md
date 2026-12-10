@@ -115,7 +115,8 @@ mrboard auto     # run mrboard's automatic write actions once, outside the TUI
 
 `fetch` mirrors exactly what the TUI fetches — same saved settings, same on-disk snapshot — and
 never writes to GitLab. `--reviewer-mrs` overrides the saved "include reviewer-sourced MRs"
-setting; `--cold` ignores the snapshots and caches and recomputes every MR from scratch.
+setting and `--assigned-mrs` the saved "include MRs assigned to me in any project" one (on by
+default); `--cold` ignores the snapshots and caches and recomputes every MR from scratch.
 `--merged-since YYYY-MM-DD` also lists the MRs merged on or after that day (`merged_at` set),
 cached in a merged snapshot of their own, kept for that date only. Each MR carries its
 review size (`review_size`, null when unknown, and `size_bucket`); `--verbose` adds the counted
@@ -126,7 +127,7 @@ and excluded files behind it. Every key is listed in
 merged since it started), as a tree. `--group person|jira`, `--sort person|jira|size` and
 `--remaining` shape it and are never saved; the board's saved header filters apply unless
 `--no-filters`; `--json` emits the computed rows; `--color auto|always|never`; `--view`,
-`--reviewer-mrs` and `--cold` work as in `fetch`. It fails, rather than print a near-empty report,
+`--reviewer-mrs`, `--assigned-mrs` and `--cold` work as in `fetch`. It fails, rather than print a near-empty report,
 when the board has no active sprint, the sprint has no issues or no start date, or the sprint
 cannot be read. See [docs/adr/0015-review-load-view.md](docs/adr/0015-review-load-view.md).
 

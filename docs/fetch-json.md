@@ -107,6 +107,12 @@ eligible under an approval rule but absent from `reviewer_states` gets `false`. 
 an approver.
 An approver who has already approved gets `false`.
 
+## Sprint filter with `--filtered`
+
+`--filtered` applies the sprint filter saved in `state.yaml` (`sprint_filter`, toggled with `S`),
+reading the active sprint as the board does ([ADR-0020](adr/0020-assigned-mrs-and-saved-quick-filters.md)).
+A sprint that cannot be read leaves it inert and warns on stderr.
+
 ## Column visibility with `--filtered` / `--view`
 
 `--filtered` and `--view` apply the column-visibility setting saved in `state.yaml`, as the board

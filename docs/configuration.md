@@ -64,7 +64,7 @@ team" action.
 | `gitlab.token` | *required* | PAT with `api` scope; or set `$GITLAB_TOKEN` |
 | `gitlab.timeout` | `30s` | Per-fetch deadline, shared across all sources |
 | `sources` | *required* | See above |
-| `current_user` | — | Your GitLab username. Highlights your MRs and enables the "my view" toggle |
+| `current_user` | — | Your GitLab username. Highlights your MRs, enables the "my view" toggle, and lists the MRs assigned to you in any project (settings General tab, on by default) |
 | `excluded_authors` | — | Usernames whose MRs are dropped entirely (bots, etc.) |
 | `refresh_interval` | `60s` | Background auto-refresh cadence. `0` disables it; manual refresh always works |
 | `lifetime_warn_after` | `72h` | MR age at which the card's age turns amber |
