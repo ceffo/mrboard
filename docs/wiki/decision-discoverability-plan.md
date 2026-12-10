@@ -41,3 +41,6 @@ Related: [q only quits](decision-q-key-quits.md), [delivery workflow](workflow-d
 - **2026-12-05**: #145 merged (PR #158, v0.37.0): `O` opens the ticket, `J` unbound,
   undraft menu-only via a synthetic `menu:<label>` key (ADR-0019). #146 merged (PR #159):
   help has Keys and Legend tabs, and `↵` runs a row through `runActionMsg`.
+- **2026-12-10**: PR #167: the help card takes half the terminal each way, and its Keys tab
+  became a read-only reference: keys in columns, `↑`/`↓` page, `↵` runs nothing. The
+  actions menu is the one panel that runs actions (ADR-0019 amendment).

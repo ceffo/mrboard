@@ -121,7 +121,7 @@ derives the active context stack from its state (`baseStack()`), and `footer.go`
 |---|---|
 | `keymap.go` | Keybinding machinery — `Action`, `Context`, `NewContext` (conflict panic), footer/help section builders |
 | `keys.go` | All keybinding definitions — the only file where `Act()` may be called |
-| `help_modal.go` | `?` help modal — centered contextual card built from the context stack |
+| `help_modal.go` | `?` help modal — centered contextual card built from the context stack; its Keys tab is a read-only grid of columns paged with `↑`/`↓` |
 | `styles.go` | All lipgloss styles — one `Styles` struct, nowhere else |
 | `model.go` | Root `tea.Model` — program state, child composition, message routing |
 | `dirtyset.go` | `dirtySet` — write-race guard for local writes racing a landing fetch (docs/adr/0005) |
@@ -355,7 +355,9 @@ and the old card stays (ADR-0004 "Refresh on return"). Detached commands refresh
   dialog, the focused row. A widget with several views (tabs, modes) is as tall and as wide as its
   largest view, capped to the terminal and to a fixed maximum so it stays a card over the board,
   and every view is padded to that size. Concretely, in the reviewer editor and the batch preview,
-  and in the help card (`help_modal.go`: `bodyHeight`, `bodyWidth`, `padBody`):
+  and in the help card (`help_modal.go`: `bodyRows`, `bodyWidth`, `padBody`), which takes its size
+  from the terminal alone (half its height and half its width, widened to the widest Legend line)
+  so no tab and no filter can change it:
   every mode renders to the same number of lines (pad the body, don't let it shrink); a row that
   can show extra information (a diff) always shows it and only restyles it when its state changes;
   variable text goes in a fixed-width slot (truncate and pad) and every line is padded to the
