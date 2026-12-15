@@ -3,6 +3,7 @@ package gitlabadpt
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -32,13 +33,17 @@ const gqlGitAttributesBatchSize = 20
 // bypasses the cache.
 const GitAttributesTTL = 24 * time.Hour
 
-// gitAttrsKey identifies one root .gitattributes: a project at a target branch.
+// rootGitAttributes is the path of a repository's root .gitattributes.
+const rootGitAttributes = ".gitattributes"
+
+// gitAttrsKey identifies one root .gitattributes: a project at a target branch, or at an
+// MR's head SHA (headGitAttrsKeys).
 type gitAttrsKey struct {
 	project string
 	ref     string
 }
 
-// GitAttributesCache is the on-disk cache of each (project, target branch)'s root
+// GitAttributesCache is the on-disk cache of each (project, ref)'s root
 // .gitattributes content. A missing file is cached as empty content: no rules.
 type GitAttributesCache struct {
 	cache *marshaler.Marshaler
@@ -99,6 +104,22 @@ func gitAttrsKeys(rest []*gl.BasicMergeRequest, gql []pkggitlab.GQLMergeRequest)
 	for _, mr := range rest {
 		if p := projectPathFromRef(mr.References); p != "" && mr.TargetBranch != "" {
 			keys[mrKey{ProjectID: int(mr.ProjectID), IID: int(mr.IID)}] = gitAttrsKey{project: p, ref: mr.TargetBranch}
+		}
+	}
+	return keys
+}
+
+// headGitAttrsKeys maps every MR whose diff touches the root .gitattributes to that file at
+// the MR's head: the markings it adds or changes describe its own generated files, and the
+// target branch does not hold them yet.
+func headGitAttrsKeys(heads []liveDiffHead, stats map[mrKey][]domain.FileDiffStat) map[mrKey]gitAttrsKey {
+	keys := make(map[mrKey]gitAttrsKey)
+	for _, h := range heads {
+		if h.projectPath == "" || h.headSHA == "" {
+			continue
+		}
+		if slices.ContainsFunc(stats[h.key], func(s domain.FileDiffStat) bool { return s.Path == rootGitAttributes }) {
+			keys[h.key] = gitAttrsKey{project: h.projectPath, ref: h.headSHA}
 		}
 	}
 	return keys
@@ -168,7 +189,8 @@ func (a *GitLabAdapter) gitAttributesStage(
 
 // applyGeneratedRules sets each MR's GeneratedRules from the rules of its key. An MR
 // whose key has no rules (its read failed or its project was not found) keeps the rules
-// the previous snapshot recorded for it on the same target branch; with none to keep,
+// the previous snapshot recorded for it on the same ref, be it the target branch or the
+// head SHA; with none to keep,
 // its rules are marked unknown, which makes its review size unknown rather than one
 // that counts generated files.
 func applyGeneratedRules(
@@ -188,7 +210,7 @@ func applyGeneratedRules(
 			mrs[i].GeneratedRules, mrs[i].GeneratedRulesUnknown = r, false
 			continue
 		}
-		if prev, found := prevByKey[mrs[i].Key()]; found && prev.TargetBranch == k.ref {
+		if prev, found := prevByKey[mrs[i].Key()]; found && (prev.TargetBranch == k.ref || prev.HeadSHA == k.ref) {
 			mrs[i].GeneratedRules, mrs[i].GeneratedRulesUnknown = prev.GeneratedRules, prev.GeneratedRulesUnknown
 			continue
 		}

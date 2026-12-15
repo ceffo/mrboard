@@ -297,6 +297,7 @@ type loadLineJSON struct {
 	IID     int    `json:"iid"`
 	Title   string `json:"title"`
 	WebURL  string `json:"web_url"`
+	Author  string `json:"author"`
 	Ticket  string `json:"ticket,omitempty"`
 	// ReviewSize is null when the MR's diff stats are unknown, and SizeBucket is then "?".
 	ReviewSize *int               `json:"review_size"`
@@ -372,6 +373,7 @@ func toLoadLineJSON(l mrsvc.LoadLine) loadLineJSON {
 		IID:        l.MR.IID,
 		Title:      l.MR.Title,
 		WebURL:     l.MR.WebURL,
+		Author:     l.MR.Author,
 		Ticket:     l.Ticket,
 		ReviewSize: size,
 		SizeBucket: string(l.Bucket),

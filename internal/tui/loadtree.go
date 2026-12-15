@@ -63,10 +63,11 @@ func loadTree(load mrsvc.Load, sprint LoadSprint, st Styles) []loadTreeLine {
 	if load.MRCount == 0 {
 		lines = append(lines, loadTreeLine{}, loadTreeLine{text: st.LoadNote.Render("No MRs in scope.")})
 	}
+	columns := loadColumns(load)
 	for gi := range load.Groups {
 		g := &load.Groups[gi]
 		lines = append(lines, loadTreeLine{}, loadTreeLine{text: loadGroupHeading(*g, load, st)})
-		lines = append(lines, loadLines(g, load, st)...)
+		lines = append(lines, loadLines(g, load, columns, st)...)
 	}
 	for i, note := range loadFootnotes(load) {
 		if i == 0 {
@@ -145,61 +146,73 @@ func formatLoadTotal(t mrsvc.LoadTotal) string {
 // loadRow holds the plain text of each column of an MR line, so columns can be
 // padded to their widest cell before styling.
 type loadRow struct {
-	ref, ticket, size, bucket, who, state, title string
-	line                                         mrsvc.LoadLine
+	ref, ticket, author, size, bucket, who, state, title string
 }
 
 // loadIndent prefixes every MR line of the tree.
 const loadIndent = "  "
 
-func loadLines(g *mrsvc.LoadGroup, load mrsvc.Load, st Styles) []loadTreeLine {
+func newLoadRow(l mrsvc.LoadLine, byTicket bool) loadRow {
+	r := loadRow{
+		ref:    mrRef(l.MR),
+		ticket: l.Ticket,
+		author: authorText(l.MR),
+		size:   sizeText(l.Size),
+		bucket: string(l.Bucket),
+		who:    coApproversText(l),
+		state:  stateText(l, !byTicket),
+		title:  l.MR.Title,
+	}
+	if byTicket {
+		r.who = approversText(l)
+	}
+	return r
+}
+
+// loadColumns returns the widest cell of each column over every group of load, so the
+// columns of all groups line up. The title is last and needs no width.
+func loadColumns(load mrsvc.Load) loadRow {
+	var w loadRow
+	for _, g := range load.Groups {
+		for _, l := range g.Lines {
+			r := newLoadRow(l, load.Group == mrsvc.LoadByTicket)
+			w.ref = widest(w.ref, r.ref)
+			w.ticket = widest(w.ticket, r.ticket)
+			w.author = widest(w.author, r.author)
+			w.size = widest(w.size, r.size)
+			w.bucket = widest(w.bucket, r.bucket)
+			w.who = widest(w.who, r.who)
+			w.state = widest(w.state, r.state)
+		}
+	}
+	return w
+}
+
+// loadLines renders the MR lines of g, its columns padded to w.
+func loadLines(g *mrsvc.LoadGroup, load mrsvc.Load, w loadRow, st Styles) []loadTreeLine {
 	if len(g.Lines) == 0 {
 		return []loadTreeLine{{text: loadIndent + st.LoadNote.Render("no MRs")}}
 	}
 	byTicket := load.Group == mrsvc.LoadByTicket
-	rows := make([]loadRow, 0, len(g.Lines))
-	var w loadRow
-	for _, l := range g.Lines {
-		r := loadRow{
-			ref:    mrRef(l.MR),
-			ticket: l.Ticket,
-			size:   sizeText(l.Size),
-			bucket: string(l.Bucket),
-			title:  l.MR.Title,
-			line:   l,
-		}
-		if byTicket {
-			r.who = approversText(l)
-			r.state = stateText(l, false)
-		} else {
-			r.who = coApproversText(l)
-			r.state = stateText(l, true)
-		}
-		rows = append(rows, r)
-		w.ref = widest(w.ref, r.ref)
-		w.ticket = widest(w.ticket, r.ticket)
-		w.size = widest(w.size, r.size)
-		w.bucket = widest(w.bucket, r.bucket)
-		w.who = widest(w.who, r.who)
-		w.state = widest(w.state, r.state)
-	}
-	out := make([]loadTreeLine, 0, len(rows))
-	for i, r := range rows {
+	out := make([]loadTreeLine, 0, len(g.Lines))
+	for i, l := range g.Lines {
+		r := newLoadRow(l, byTicket)
 		cells := []string{st.MRNumberBang.Render(pad(r.ref, w.ref))}
 		plain := []string{pad(r.ref, w.ref)}
 		if !byTicket {
-			cells = append(cells, st.LoadMeta.Render(pad(r.ticket, w.ticket)))
+			cells = append(cells, paint(st.LoadMeta, pad(r.ticket, w.ticket)))
 			plain = append(plain, pad(r.ticket, w.ticket))
 		}
 		cells = append(cells,
+			paint(st.CardAuthor, pad(r.author, w.author)),
 			st.LoadHeading.Render(padLeft(r.size, w.size)),
-			paint(bucketStyle(r.line.Bucket, st), pad(r.bucket, w.bucket)),
+			paint(bucketStyle(l.Bucket, st), pad(r.bucket, w.bucket)),
 			paint(st.LoadMeta, pad(r.who, w.who)),
-			paint(stateStyle(r.line, byTicket, st), pad(r.state, w.state)),
+			paint(stateStyle(l, byTicket, st), pad(r.state, w.state)),
 			st.LoadMeta.Render(r.title),
 		)
-		plain = append(plain, padLeft(r.size, w.size), pad(r.bucket, w.bucket), pad(r.who, w.who),
-			pad(r.state, w.state), r.title)
+		plain = append(plain, pad(r.author, w.author), padLeft(r.size, w.size), pad(r.bucket, w.bucket),
+			pad(r.who, w.who), pad(r.state, w.state), r.title)
 		out = append(out, loadTreeLine{
 			text:  strings.TrimRight(loadIndent+strings.Join(cells, "  "), " "),
 			plain: strings.TrimRight(strings.Join(plain, "  "), " "),
@@ -224,6 +237,15 @@ func mrRef(mr domain.MergeRequest) string {
 		repo = repo[i+1:]
 	}
 	return fmt.Sprintf("%s!%d", repo, mr.IID)
+}
+
+// authorText names the MR's author as "@username", the sign telling it apart from the
+// approvers on the same line.
+func authorText(mr domain.MergeRequest) string {
+	if mr.Author == "" {
+		return ""
+	}
+	return "@" + mr.Author
 }
 
 func sizeText(s domain.ReviewSize) string {

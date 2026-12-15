@@ -1,0 +1,5 @@
+kind: changed
+text: >-
+  The review load names each MR's author and lines its columns up across all groups, and an MR that
+  marks files as generated in its own `.gitattributes` no longer counts them in its size.
+keys: ["L"]

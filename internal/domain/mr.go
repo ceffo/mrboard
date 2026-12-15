@@ -216,8 +216,9 @@ type MergeRequest struct {
 	// slice is a known empty diff. Review size is derived from them at read time.
 	DiffStats []FileDiffStat
 	// GeneratedRules are the generated-file markings of the root .gitattributes on the
-	// MR's target branch, in file order. Nil means none (no file, no markings, or not
-	// read). They feed NewSizeExclusions, so they apply at read time like the stats.
+	// MR's target branch, or at HeadSHA when the MR's diff changes that file, in file
+	// order. Nil means none (no file, no markings, or not read). They feed
+	// NewSizeExclusions, so they apply at read time like the stats.
 	GeneratedRules []GeneratedRule
 	// GeneratedRulesUnknown is true when the .gitattributes read failed and no earlier
 	// rules exist for the MR: its review size is then unknown, never one that counts

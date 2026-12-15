@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -97,7 +98,8 @@ func (a *GitLabAdapter) FetchAll(ctx context.Context, opts mrsvc.FetchOptions) (
 
 	// Stage 3, concurrently with stage 4: diff stats — fetch per-file line counts
 	// for every survivor whose head SHA moved since the previous snapshot.
-	cachedStats, statsTargets, unaddressable := planDiffStats(liveDiffHeads(toEnrichREST, sizedGQL), opts.Previous)
+	diffHeads := liveDiffHeads(toEnrichREST, sizedGQL)
+	cachedStats, statsTargets, unaddressable := planDiffStats(diffHeads, opts.Previous)
 	logger.Info("gitlab: diff stats plan",
 		"cached", len(cachedStats), "to_fetch", len(statsTargets), "unaddressable", unaddressable)
 	var fetchedStats map[mrKey][]domain.FileDiffStat
@@ -138,6 +140,13 @@ func (a *GitLabAdapter) FetchAll(ctx context.Context, opts mrsvc.FetchOptions) (
 
 	<-attrsDone
 	errs = append(errs, attrsErrs...)
+	// Stage 3c: an MR that changes the root .gitattributes is measured with its own version.
+	if headKeys := headGitAttrsKeys(diffHeads, cachedStats); len(headKeys) > 0 {
+		headRules, headErrs := a.gitAttributesStage(ctx, headKeys, opts.Cold)
+		errs = append(errs, headErrs...)
+		maps.Copy(generated, headRules)
+		maps.Copy(attrsKeys, headKeys)
+	}
 	applyGeneratedRules(finalMRs, attrsKeys, generated, opts.Previous)
 
 	// Mark MRs that came exclusively from the reviewer fetch.

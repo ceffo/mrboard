@@ -349,6 +349,21 @@ View work as on the board.
 read that carries no diff stats; while its head SHA is unchanged the MR keeps its stats and
 generated-file rules, so its size stays known until the next fetch.
 
+### Author column, shared column widths, an MR's own markings (amended 2026-12-15)
+
+- **Author.** Every MR line names the MR's author as `@username`, after the ticket (after
+  `repo!iid` when grouped by ticket); `--json` lines carry it as `author`. The sign tells the
+  author apart from the approvers on the same line.
+- **Column widths.** Each column is as wide as its widest cell over the whole tree, not over its
+  group, so the columns of every group line up.
+- **An MR that changes the root `.gitattributes`** is measured with the version at its head SHA
+  instead of the target branch's: the markings it adds describe its own generated files. Its diff
+  stats say which MRs these are, so the extra read, through the same batched query and cache keyed
+  by (project, head SHA), happens only for them and only after the stats are in. A failed read
+  keeps the rules recorded for the same head SHA, else the size is unknown.
+- **Markings only.** GitLab also collapses a file whose content carries a `Code generated ... DO NOT
+  EDIT` header. That is still not reproduced: a repository excludes such files by marking them.
+
 ## Consequences
 
 - The ticket port carries the active sprint's start and end dates alongside its issue keys, under

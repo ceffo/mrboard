@@ -88,7 +88,7 @@ GraphQL batches (`gqlDiffStatsBatchSize`, 30); a failed batch leaves its MRs wit
 and joins `FetchAll`'s partial-result errors. The snapshot stores per-file stats, not the computed
 size: `domain.SizeExclusions.MeasureReviewSize` derives it at read time from the built-in globs,
 `review_size.exclude` and the `.gitattributes` rules riding on each MR. `.gitattributes` is read
-per (project, target branch) in one aliased `repository.blobs` query and cached on disk for 24h
+per (project, target branch), or at the head SHA for an MR that changes it, in one aliased `repository.blobs` query and cached on disk for 24h
 beside the ticket cache. See `docs/adr/0015-review-load-view.md` ("Fetch placement and caching").
 
 ### Review load: merged listing, `mrboard load`, load view
