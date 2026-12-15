@@ -2,7 +2,8 @@
 
 **Status**: Accepted. Amended by #105: an announcement names who gained and who lost
 required-approver status and says who changed the rule. Amended by #119: the ledger records which
-sets mrboard's editor wrote.
+sets mrboard's editor wrote. Amended by ADR-0021: the ledger also dates when someone became an
+approver, and its first entry records the set it replaced.
 
 ## Context
 

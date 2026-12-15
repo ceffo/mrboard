@@ -11,10 +11,20 @@ type DiscussionEventKind int
 const (
 	// KindComment is a non-system note; AuthorUsername is who wrote it.
 	KindComment DiscussionEventKind = iota
-	// KindReReviewRequest is a re-review system note; AuthorUsername is the targeted reviewer.
-	KindReReviewRequest
+	// KindReviewRequest is a review request, first or repeated; AuthorUsername is the targeted reviewer.
+	KindReviewRequest
 	// KindApproval is the approval system note; AuthorUsername is the approving reviewer.
 	KindApproval
+	// KindReviewSubmitted is a review handed to the author without approving;
+	// AuthorUsername is the reviewer.
+	KindReviewSubmitted
+	// KindApprovalRevoked is the loss of an approval, withdrawn or reset by a
+	// push; AuthorUsername is the reviewer whose approval it was.
+	KindApprovalRevoked
+	// KindMarkedDraft is the MR becoming a draft; AuthorUsername is who toggled it.
+	KindMarkedDraft
+	// KindMarkedReady is the MR leaving draft; AuthorUsername is who toggled it.
+	KindMarkedReady
 )
 
 // DiscussionEvent is a normalized, source-agnostic representation of a single
@@ -22,13 +32,18 @@ const (
 // an adapter that produces []DiscussionEvent; this package derives reviewer state
 // from that stream without knowing the origin.
 type DiscussionEvent struct {
-	// AuthorUsername is who acted (KindComment/KindApproval) or who was targeted (KindReReviewRequest).
+	// AuthorUsername is who acted or who was targeted, per Kind.
 	AuthorUsername string
 	Timestamp      time.Time
 	Kind           DiscussionEventKind
 	// Resolved is true for a note in a resolved thread. It still counts as
 	// participation, but no longer holds the MR in the author's court.
 	Resolved bool
+}
+
+// isReview reports whether the event is its author looking at the MR.
+func (e DiscussionEvent) isReview() bool {
+	return e.Kind == KindComment || e.Kind == KindApproval || e.Kind == KindReviewSubmitted
 }
 
 // DeriveParticipants returns the users who commented or approved, in any thread,
@@ -38,7 +53,7 @@ type DiscussionEvent struct {
 func DeriveParticipants(events []DiscussionEvent, approvedBy map[string]bool) []Participant {
 	seen := make(map[string]bool)
 	for _, e := range events {
-		if e.Kind == KindReReviewRequest || e.AuthorUsername == "" {
+		if !e.isReview() || e.AuthorUsername == "" {
 			continue
 		}
 		seen[e.AuthorUsername] = true
@@ -61,111 +76,117 @@ func DeriveParticipants(events []DiscussionEvent, approvedBy map[string]bool) []
 
 // DeriveReviewerInfos derives the full ReviewerInfo slice from a normalized event
 // stream, the approved-by set, and the MR creation time.
-// Only Username and Name are read from the input reviewers; State, WaitingSince,
-// and ApprovedAt are computed and returned on the output slice.
+// Only Username and Name are read from the input reviewers; State and the
+// timestamps are computed and returned on the output slice.
 func DeriveReviewerInfos(
 	reviewers []ReviewerInfo,
 	events []DiscussionEvent,
 	approvedBy map[string]bool,
 	mrCreatedAt time.Time,
 ) []ReviewerInfo {
-	type timestamps struct {
-		lastComment        time.Time
-		firstReviewRequest time.Time // earliest "requested review" note — proxy for when the reviewer was assigned
-		lastReviewRequest  time.Time // latest "requested review" note — when a re-review was last asked for
-		lastApproval       time.Time
-	}
-	stamps := make(map[string]*timestamps, len(reviewers))
+	stamps := make(map[string]*reviewerStamps, len(reviewers))
 	for _, r := range reviewers {
-		stamps[r.Username] = &timestamps{}
+		stamps[r.Username] = &reviewerStamps{}
 	}
 	for _, e := range events {
-		s, ok := stamps[e.AuthorUsername]
-		if !ok || e.Resolved {
-			continue
-		}
-		switch e.Kind {
-		case KindComment:
-			if e.Timestamp.After(s.lastComment) {
-				s.lastComment = e.Timestamp
-			}
-		case KindReReviewRequest:
-			if s.firstReviewRequest.IsZero() || e.Timestamp.Before(s.firstReviewRequest) {
-				s.firstReviewRequest = e.Timestamp
-			}
-			if e.Timestamp.After(s.lastReviewRequest) {
-				s.lastReviewRequest = e.Timestamp
-			}
-		case KindApproval:
-			if e.Timestamp.After(s.lastApproval) {
-				s.lastApproval = e.Timestamp
-			}
+		if s, ok := stamps[e.AuthorUsername]; ok {
+			s.record(e)
 		}
 	}
 	result := make([]ReviewerInfo, 0, len(reviewers))
 	for _, r := range reviewers {
 		s := stamps[r.Username]
-		state := deriveReviewerState(approvedBy[r.Username], s.lastComment, s.lastReviewRequest)
-		var waitingSince, approvedAt time.Time
-		switch state {
-		case ReviewerNotStarted:
-			waitingSince = s.firstReviewRequest
-			if waitingSince.IsZero() {
-				waitingSince = mrCreatedAt
-			}
-		case ReviewerReReviewRequested:
-			waitingSince = s.lastReviewRequest
-			if waitingSince.IsZero() {
-				waitingSince = mrCreatedAt
-			}
-		case ReviewerCommented:
-			waitingSince = s.lastComment
+		info := ReviewerInfo{
+			Username:       r.Username,
+			Name:           r.Name,
+			State:          s.state(approvedBy[r.Username]),
+			ReviewDueSince: later(s.lastRequest, s.lastRevocation),
+			ReviewedAt:     s.lastReview,
 		}
-		if state == ReviewerApproved {
-			approvedAt = s.lastApproval
+		if info.ReviewDueSince.IsZero() {
+			info.ReviewDueSince = mrCreatedAt
 		}
-		result = append(result, ReviewerInfo{
-			Username:     r.Username,
-			Name:         r.Name,
-			State:        state,
-			WaitingSince: waitingSince,
-			ApprovedAt:   approvedAt,
-		})
+		if info.State == ReviewerApproved {
+			info.ApprovedAt = s.lastApproval
+		}
+		info.WaitingSince = info.deriveWaitingSince()
+		result = append(result, info)
 	}
 	return result
 }
 
-// CountRoundTrips counts KindReReviewRequest events, which corresponds to how
-// many times the MR bounced between reviewer and author.
-func CountRoundTrips(events []DiscussionEvent) int {
-	count := 0
-	for _, e := range events {
-		if e.Kind == KindReReviewRequest && !e.Resolved {
-			count++
-		}
-	}
-	return count
+// reviewerStamps are the extremes of one reviewer's events.
+type reviewerStamps struct {
+	lastOpenComment time.Time // latest comment in a thread that is not resolved
+	firstReview     time.Time // first review action of any kind, resolved threads included
+	lastReview      time.Time // latest comment or submitted review, resolved threads included
+	lastRequest     time.Time
+	lastApproval    time.Time
+	lastRevocation  time.Time
 }
 
-// deriveReviewerState classifies a single reviewer's state from their timestamp
-// extremes and the authoritative approved flag.
-//
-// GitLab emits the same "requested review from @X" system note both when a
-// reviewer is first assigned and when the author genuinely re-requests review.
-// A re-review request only counts once the reviewer has actually commented —
-// otherwise a freshly assigned reviewer would be misclassified as waiting to
-// re-review something they never looked at.
-func deriveReviewerState(approved bool, lastComment, lastReReview time.Time) ReviewerState {
-	if approved {
-		return ReviewerApproved
+func (s *reviewerStamps) record(e DiscussionEvent) {
+	if e.isReview() && (s.firstReview.IsZero() || e.Timestamp.Before(s.firstReview)) {
+		s.firstReview = e.Timestamp
 	}
-	if lastComment.IsZero() {
+	switch e.Kind {
+	case KindComment:
+		s.lastReview = later(s.lastReview, e.Timestamp)
+		if !e.Resolved {
+			s.lastOpenComment = later(s.lastOpenComment, e.Timestamp)
+		}
+	case KindReviewSubmitted:
+		s.lastReview = later(s.lastReview, e.Timestamp)
+	case KindReviewRequest:
+		s.lastRequest = later(s.lastRequest, e.Timestamp)
+	case KindApproval:
+		s.lastApproval = later(s.lastApproval, e.Timestamp)
+	case KindApprovalRevoked:
+		s.lastRevocation = later(s.lastRevocation, e.Timestamp)
+	}
+}
+
+// state classifies the reviewer from their events and the authoritative
+// approved flag.
+//
+// The forge records a first assignment and a re-request identically, so a
+// request is a re-review only for someone who had already reviewed. Their
+// threads may be resolved by then: the author usually resolves them before
+// asking again.
+func (s *reviewerStamps) state(approved bool) ReviewerState {
+	switch {
+	case approved:
+		return ReviewerApproved
+	case !s.firstReview.IsZero() && s.lastRequest.After(s.firstReview) && s.lastRequest.After(s.lastOpenComment):
+		return ReviewerReReviewRequested
+	case !s.lastOpenComment.IsZero():
+		return ReviewerCommented
+	default:
 		return ReviewerNotStarted
 	}
-	if !lastReReview.IsZero() && lastReReview.After(lastComment) {
-		return ReviewerReReviewRequested
+}
+
+// CountRoundTrips counts how many times the author handed the MR back: the
+// review requests sent to at least one person who had already reviewed it.
+// Requests made at the same instant are one hand-back.
+func CountRoundTrips(events []DiscussionEvent) int {
+	firstReview := make(map[string]time.Time)
+	for _, e := range events {
+		if !e.isReview() {
+			continue
+		}
+		if at, ok := firstReview[e.AuthorUsername]; !ok || e.Timestamp.Before(at) {
+			firstReview[e.AuthorUsername] = e.Timestamp
+		}
 	}
-	return ReviewerCommented
+	handBacks := make(map[int64]bool)
+	for _, e := range events {
+		at, reviewed := firstReview[e.AuthorUsername]
+		if e.Kind == KindReviewRequest && reviewed && e.Timestamp.After(at) {
+			handBacks[e.Timestamp.UnixNano()] = true
+		}
+	}
+	return len(handBacks)
 }
 
 // ApplyReportedStates overlays the review state the forge reports for each
@@ -175,7 +196,8 @@ func deriveReviewerState(approved bool, lastComment, lastReReview time.Time) Rev
 // derived state. The approval set stays authoritative: an Approved reviewer is
 // never overridden. A reviewer the forge reports as awaiting review after they
 // had reviewed was asked to review again, so they become ReReviewRequested.
-// WaitingSince and ApprovedAt are kept from the derivation.
+// Timestamps are left as they are: MergeRequest.DeriveTimes brings WaitingSince
+// in line with the final state.
 func ApplyReportedStates(reviewers []ReviewerInfo, reported map[string]ReviewerState) []ReviewerInfo {
 	if len(reported) == 0 {
 		return reviewers

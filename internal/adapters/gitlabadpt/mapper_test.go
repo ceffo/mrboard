@@ -221,62 +221,6 @@ func TestDeriveReviewerStates_NoReviewers(t *testing.T) {
 	assert.Nil(t, result, "want nil for no reviewers")
 }
 
-func TestCountRoundTripsFromEvents(t *testing.T) {
-	cases := []struct {
-		name        string
-		discussions []*gl.Discussion
-		want        int
-	}{
-		{
-			name:        "no discussions",
-			discussions: nil,
-			want:        0,
-		},
-		{
-			name: "no re-review notes",
-			discussions: []*gl.Discussion{
-				discussion(userNote(testUserAlice, t1)),
-				discussion(systemNote("assigned to @alice", t1)),
-			},
-			want: 0,
-		},
-		{
-			name: "single re-review",
-			discussions: []*gl.Discussion{
-				discussion(systemNote("requested review from @alice", t1)),
-			},
-			want: 1,
-		},
-		{
-			name: "multiple re-reviews same reviewer",
-			discussions: []*gl.Discussion{
-				discussion(systemNote("requested review from @alice", t1)),
-				discussion(systemNote("requested review from @alice", t2)),
-				discussion(systemNote("requested review from @alice", t3)),
-			},
-			want: 3,
-		},
-		{
-			name: "multiple reviewers, mixed notes",
-			discussions: []*gl.Discussion{
-				discussion(
-					systemNote("requested review from @alice", t1),
-					systemNote("requested review from @bob", t2),
-				),
-				discussion(userNote(testUserAlice, t3)),
-				discussion(systemNote("requested review from @alice", t3)),
-			},
-			want: 3,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			events := normalizeDiscussionEventsREST(tc.discussions)
-			assert.Equal(t, tc.want, domain.CountRoundTrips(events))
-		})
-	}
-}
-
 func TestMapMR_RoundTripCount(t *testing.T) {
 	m := mr(basicUser(testUserAlice, testUserAliceName))
 	discussions := []*gl.Discussion{
@@ -285,7 +229,7 @@ func TestMapMR_RoundTripCount(t *testing.T) {
 		discussion(systemNote("requested review from @alice", t3)),
 	}
 	result := MapMR(m, discussions, approvals(), nil)
-	assert.Equal(t, 2, result.RoundTripCount)
+	assert.Equal(t, 1, result.RoundTripCount, "the first request is the assignment")
 }
 
 // approvalRule is a regular rule that needs every one of usernames to approve.
@@ -406,21 +350,66 @@ func TestMapMR_PhaseReadyToMerge_WhenAllApproversApproved(t *testing.T) {
 	assert.Equal(t, domain.PhaseReadyToMerge, result.Phase, "want PhaseReadyToMerge when all approvers approved")
 }
 
-func TestExtractReReviewUsername(t *testing.T) {
+func TestRequestedReviewers(t *testing.T) {
 	cases := []struct {
 		body string
-		want string
+		want []string
 	}{
-		{"requested review from @alice", testUserAlice},
-		{"requested review from @bob.smith", "bob.smith"},
-		{"assigned to @alice", ""},
-		{"", ""},
-		{"requested review from @", ""},
+		{"requested review from @alice", []string{testUserAlice}},
+		{"requested review from @bob.smith", []string{"bob.smith"}},
+		{"requested review from @alice and @bob", []string{testUserAlice, testUserBob}},
+		{"requested review from @alice, @bob, and @carol", []string{testUserAlice, testUserBob, testUserCarol}},
+		{"requested review from @alice and removed review request for @bob and @carol", []string{testUserAlice}},
+		{"removed review request for @alice", nil},
+		{"assigned to @alice", nil},
+		{"", nil},
+		{"requested review from @", nil},
 	}
 	for _, tc := range cases {
-		got := extractReReviewUsername(tc.body)
-		assert.Equal(t, tc.want, got, "body=%q", tc.body)
+		assert.Equal(t, tc.want, requestedReviewers(tc.body), "body=%q", tc.body)
 	}
+}
+
+func TestSystemNoteEvents(t *testing.T) {
+	cases := []struct {
+		body string
+		kind domain.DiscussionEventKind
+		who  []string
+	}{
+		{"approved this merge request", domain.KindApproval, []string{testUserAlice}},
+		{"unapproved this merge request", domain.KindApprovalRevoked, []string{testUserAlice}},
+		{
+			"reset approvals from @bob and @carol by pushing to the branch",
+			domain.KindApprovalRevoked,
+			[]string{testUserBob, testUserCarol},
+		},
+		{"left review comments", domain.KindReviewSubmitted, []string{testUserAlice}},
+		{"requested changes", domain.KindReviewSubmitted, []string{testUserAlice}},
+		{"marked this merge request as **draft** from abc123", domain.KindMarkedDraft, []string{testUserAlice}},
+		{"marked this merge request as **ready**", domain.KindMarkedReady, []string{testUserAlice}},
+		{"changed the description", 0, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.body, func(t *testing.T) {
+			var want []domain.DiscussionEvent
+			for _, u := range tc.who {
+				want = append(want, domain.DiscussionEvent{AuthorUsername: u, Timestamp: t1, Kind: tc.kind})
+			}
+			assert.Equal(t, want, systemNoteEvents(tc.body, testUserAlice, t1))
+		})
+	}
+}
+
+func TestMapMR_ApproverLedgerNoteIsNotAComment(t *testing.T) {
+	m := mr(basicUser(testUserAlice, testUserAliceName))
+	ledger := userNote(testUserAlice, t2)
+	ledger.Body = domain.FormatApproverClaim(domain.ApproverClaim{Approvers: []string{testUserAlice}})
+
+	got := MapMR(m, []*gl.Discussion{discussion(ledger)}, approvals(), nil)
+
+	require.Len(t, got.Reviewers, 1)
+	assert.Equal(t, domain.ReviewerNotStarted, got.Reviewers[0].State)
+	assert.Empty(t, got.Participants)
 }
 
 func TestMapMR_Approvers_UnionsEveryRuleRegardlessOfName(t *testing.T) {
@@ -784,8 +773,8 @@ func TestMapMR_ParticipantsIncludeResolvedThreadsAndNonReviewers(t *testing.T) {
 		{Username: testUserCarol},
 	}, result.Participants)
 	require.Len(t, result.Reviewers, 1)
-	assert.Equal(t, domain.ReviewerNotStarted, result.Reviewers[0].State,
-		"a resolved comment does not hold the review in the author's court")
+	assert.Equal(t, domain.ReviewerReReviewRequested, result.Reviewers[0].State,
+		"asked again after a review whose threads are resolved")
 }
 
 func TestNormalizeDiscussionEventsGQL_ApprovalAndResolved(t *testing.T) {
@@ -813,4 +802,18 @@ func TestMergeMRFromGraphQL_KeepsCachedParticipants(t *testing.T) {
 	merged := MergeMRFromGraphQL(pkggitlab.GQLMergeRequest{}, cached)
 
 	assert.Equal(t, cached.Participants, merged.Participants)
+}
+
+func TestMapMR_DatesApproversFromTheLedger(t *testing.T) {
+	m := mr(basicUser(testUserAlice, testUserAliceName))
+	entry := userNote(testUserBob, t3)
+	entry.Body = domain.FormatApproverClaim(domain.ApproverClaim{Approvers: []string{testUserAlice}, HasPrior: true})
+	discussions := []*gl.Discussion{
+		discussion(systemNote("requested review from @alice", t1)), discussion(entry),
+	}
+
+	got := MapMR(m, discussions, approvals(), []*gl.MergeRequestApprovalRule{approvalRule("Approvers", testUserAlice)})
+
+	require.Len(t, got.Reviewers, 1)
+	assert.Equal(t, t3, got.Reviewers[0].WaitingSince)
 }

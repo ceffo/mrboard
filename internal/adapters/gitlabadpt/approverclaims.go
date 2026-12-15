@@ -66,8 +66,11 @@ func (a *GitLabAdapter) Claim(ctx context.Context, req mrsvc.ClaimRequest) (mrsv
 		}
 	}
 
-	id, err := a.appendClaimID(ctx, req.ProjectID, req.MRIID,
-		domain.ApproverClaim{Approvers: req.Approvers, Source: req.Source})
+	entry := domain.ApproverClaim{Approvers: req.Approvers, Source: req.Source}
+	if state.Empty && !req.Discovered {
+		entry.Prior, entry.HasPrior = req.Prior, true
+	}
+	id, err := a.appendClaimID(ctx, req.ProjectID, req.MRIID, entry)
 	if err != nil {
 		return mrsvc.ClaimOutcome{}, err
 	}

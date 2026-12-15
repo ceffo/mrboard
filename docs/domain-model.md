@@ -24,34 +24,37 @@ these conditions in order — the first match wins:
 | Condition | State |
 |---|---|
 | Reviewer has approved | `Approved` |
-| Reviewer has never commented | `NotStarted` |
-| Last "requested review from @X" note timestamp > reviewer's last comment | `ReReviewRequested` |
-| otherwise (reviewer's last comment is the most recent activity) | `Commented` |
+| Reviewer reviewed before their last review request, and has no unresolved comment after it | `ReReviewRequested` |
+| Reviewer has an unresolved comment | `Commented` |
+| otherwise | `NotStarted` |
 
-Comments in a **resolved** thread are ignored for state derivation (they no longer hold the MR in
-the author's court) but still make their author a participant (see `Participants` below).
+A review is a comment, a submitted review or an approval. Comments in a **resolved** thread do not
+make a reviewer `Commented` (they no longer hold the MR in the author's court), but they are still a
+past review, and still make their author a participant (see `Participants` below).
 
-"Reviewer has never commented" takes priority over the re-review check: GitLab
-emits the identical "requested review from @X" note both when a reviewer is
-first assigned and when the author genuinely re-requests review, so a request
-note alone — with no comment ever recorded — must not be read as a re-review.
+GitLab emits the identical "requested review from @X" note both when a reviewer is first assigned
+and when the author genuinely re-requests review, so a request with no earlier review is never read
+as a re-review.
 
-System note text to match (case-insensitive): `"requested review from @<username>"`
-Draft toggle note to match: `"marked as ready"`
+System notes read (`gitlabadpt.systemNoteEvents`): `requested review from @a, @b, and @c` (one request
+per name; names after `removed review request for` are left out), `approved this merge request`,
+`unapproved this merge request`, `reset approvals from @a …`, `left review comments`,
+`requested changes`, `marked this merge request as **draft**` / `**ready**`. Approver-ledger notes
+([ADR-0014](adr/0014-approver-change-announcements.md)) are not comments.
 
 ### WaitingSince derivation
 
+Rules and reasons: [ADR-0021](adr/0021-phase-and-reviewer-timers.md).
+
 | State | `WaitingSince` |
 |---|---|
-| `NotStarted` | earliest "requested review from @X" note (proxy for when the reviewer was assigned); falls back to the MR's `CreatedAt` if no such note was recorded |
-| `Commented` | the reviewer's last comment timestamp |
-| `RequestedChanges` | kept from the derived state (see below) |
-| `ReReviewRequested` | the latest "requested review from @X" note; falls back to the MR's `CreatedAt` if none |
+| `NotStarted`, `ReReviewRequested` | `ReviewDueSince`: the latest review request or loss of approval, else the MR's `CreatedAt`. For an approver, `ApproverSince` when that is later. Never before the MR left draft, and zero while it is one |
+| `Commented`, `RequestedChanges` | `ReviewedAt`: the latest comment or submitted review; zero if none was recorded |
 | `Approved` | zero (see `ApprovedAt` instead) |
 
-Both the earliest and latest "requested review" note timestamps are tracked per reviewer, since a
-reviewer can be re-pinged more than once before ever commenting — in that case `WaitingSince`
-uses the *first* note (when their obligation started), not the most recent nudge.
+`MergeRequest.DeriveTimes` computes these, and the MR's own times, once the states and approver flags
+are final. `ApproverSince` comes from the approver ledger (`ApproversSince`) or, without an entry, from
+comparing two reads of the MR (`MergeRequest.TrackApprovers`); it is zero when neither saw it happen.
 
 ### Reported review state
 
@@ -67,7 +70,7 @@ The GraphQL read also fetches each reviewer's own review state from GitLab
 
 An `Approved` reviewer is never overridden. GitLab resets a reviewer to `UNREVIEWED` when the
 author re-requests their review, which is what moves them to `ReReviewRequested`. `WaitingSince`
-keeps the derived timestamp. The REST read has no reported state and keeps the derived one.
+is derived after this step. The REST read has no reported state and keeps the derived one.
 
 Active reviewers = those in the MR's formal **Reviewers** field only.
 Commenters not in that field are ignored for phase computation, but are recorded in
@@ -157,12 +160,15 @@ type MergeRequest struct {
                                  // title/draft edits — but NOT reliably on approvals, so the
                                  // snapshot cache also cross-checks the live approvedBy set
                                  // before treating an MR as unchanged (docs/adr/0005)
-    NonDraftSince     time.Time // "marked as ready" note, or CreatedAt if never a draft
-    WaitingSince      time.Time // when current phase started
-    ReadyToMergeSince time.Time // when the phase most recently became PhaseReadyToMerge
+    DraftSince        time.Time // last "marked as draft" note, or CreatedAt; zero unless a draft
+    NonDraftSince     time.Time // last "marked as ready" note, or CreatedAt; zero for a draft
+    WaitingSince      time.Time // when Needs Review / Needs Author Action started; zero otherwise
+    ReadyToMergeSince time.Time // when the approvals were complete; zero unless PhaseReadyToMerge
+                                // PhaseSince() picks the one matching Phase (ADR-0021);
+                                // OpenSince() is the MR's age: DraftSince or NonDraftSince
 
     OpenThreads    int
-    RoundTripCount int // total "requested review from @X" notes across all reviewers
+    RoundTripCount int // review requests sent to someone who had already reviewed
 
     ReviewerSource bool // true when this MR came only from a reviewer-source fetch
 
@@ -204,8 +210,8 @@ the MR's approval rules (REST `approval_state` rules: `approvals_required`, `eli
 GraphQL `approvalState.rules`: `approvalsRequired`, `eligibleApprovers`) by `MergeRequest.ApplyApproverRules`. If no rule requires every member, all
 `IsApprover` fields are false.
 
-`WaitingSince` is computed and stored for every reviewer regardless of `IsApprover` — it is an
-objective fact about when their current state began, not a display decision. Basic reviewers are
+`WaitingSince` is computed and stored for every reviewer, approver or not — it says when their
+current state began, and is not a display decision. Basic reviewers are
 not held to a review SLA in mrboard's domain model, so the TUI only renders the hourglass/re-review
 waiting duration for reviewers with `IsApprover == true` (see `docs/tui-conventions.md`). This
 gating is applied at render time rather than by clearing `WaitingSince` for non-approvers, because

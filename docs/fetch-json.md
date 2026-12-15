@@ -32,10 +32,10 @@ covers only the shape.
 | `author` | string | Author's GitLab username. |
 | `reviewer_states` | array of reviewer | One entry per reviewer; `[]` when the MR has none. |
 | `approvals_required` | number | Count of reviewers with `is_approver: true`; `0` when no approvers are designated. Optional approvals (a rule needing fewer approvals than it has members) are not counted. |
-| `time_in_phase` | string | Display text for how long the MR has waited in its phase, e.g. `3h 12m`, `< 1m`, `2mo 4d`. |
-| `time_open` | string | Same format, since the MR was created. |
+| `time_in_phase` | string or `null` | Display text for how long the MR has been in its `phase`, e.g. `3h 12m`, `< 1m`, `2mo 4d`; when each phase starts is in [ADR-0021](adr/0021-phase-and-reviewer-timers.md). `null` for a merged MR and when the start is unknown. |
+| `time_open` | string | Same format, since the MR last became a draft or last left draft; since its creation if it was never toggled. |
 | `merged_at` | string or `null` | `null` for an open MR; RFC 3339 for a merged one. Merged MRs only appear with `--merged-since`. |
-| `round_trips` | number | How many times the MR bounced between reviewer and author (re-review requests). `0` when none. |
+| `round_trips` | number | How many times the MR bounced between reviewer and author (review requests sent to someone who had already reviewed). `0` when none. |
 | `participants` | array of participant | Everyone who commented on, approved or requested changes to the MR, reviewer or not, sorted by username; `[]` when none. |
 | `roles` | array of string | The user's connection to the MR; see [Keys relative to `current_user`](#keys-relative-to-current_user). `[]` when none. |
 | `lane` | string or `null` | The MR's lane in the user's point of view; see below. `null` when the MR does not concern the user. |
@@ -54,6 +54,7 @@ covers only the shape.
 | `username` | string | Reviewer's GitLab username. |
 | `state` | string | One of `not_started`, `commented`, `re_review_requested`, `approved`, `requested_changes`, `unknown`. |
 | `is_approver` | boolean | `true` when the reviewer is a required approver of the MR: a member of an approval rule that needs every member's approval, or of `approvers_mrboard` ([ADR-0016](adr/0016-required-approvers.md)). `false` otherwise, including for a member of a rule needing only some of its members (1 of 5) and for a member GitLab does not let approve this MR (an author or committer, when the project prevents their approval). |
+| `waiting_since` | string or `null` | When `state` began, RFC 3339: for `not_started` and `re_review_requested`, the latest review request, or becoming an approver or the MR leaving draft if later (`null` while it is a draft); for `commented` and `requested_changes`, the latest review. `null` for `approved` and when unknown. The TUI shows it for approvers only while the review is theirs to do. |
 
 ### `participants` entries
 

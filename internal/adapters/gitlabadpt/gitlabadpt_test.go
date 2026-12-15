@@ -379,6 +379,7 @@ func TestFetchAll_Phase2SkipsUnchangedMRs(t *testing.T) {
 		ProjectID:      123,
 		IID:            42,
 		UpdatedAt:      updatedAt,
+		NonDraftSince:  updatedAt,
 		Reviewers:      []domain.ReviewerInfo{{Username: testUserBob, Name: testUserBobName, State: domain.ReviewerApproved}},
 		OpenThreads:    3,
 		RoundTripCount: 2,
@@ -407,7 +408,7 @@ func TestFetchAll_Phase2FetchesChangedMRs(t *testing.T) {
 
 	staleUpdatedAt, err := time.Parse(time.RFC3339, "2020-01-01T00:00:00Z")
 	require.NoError(t, err)
-	cached := domain.MergeRequest{ProjectID: 123, IID: 42, UpdatedAt: staleUpdatedAt}
+	cached := domain.MergeRequest{ProjectID: 123, IID: 42, UpdatedAt: staleUpdatedAt, NonDraftSince: staleUpdatedAt}
 
 	adapter := New(client, Config{Sources: []mrsvc.Source{{Type: mrsvc.SourceTypeUser, IDs: []string{testUserPriya}}}})
 	mrs, errs := adapter.FetchAll(context.Background(), mrsvc.FetchOptions{Previous: []domain.MergeRequest{cached}})
@@ -436,10 +437,13 @@ func TestFetchAll_ApprovalWithUnchangedUpdatedAt_StillFetchesFresh(t *testing.T)
 	updatedAt, err := time.Parse(time.RFC3339, sharedMR.UpdatedAt)
 	require.NoError(t, err)
 	cached := domain.MergeRequest{
-		ProjectID: 123,
-		IID:       42,
-		UpdatedAt: updatedAt,
-		Reviewers: []domain.ReviewerInfo{{Username: testUserBob, Name: testUserBobName, State: domain.ReviewerNotStarted}},
+		ProjectID:     123,
+		IID:           42,
+		UpdatedAt:     updatedAt,
+		NonDraftSince: updatedAt,
+		Reviewers: []domain.ReviewerInfo{
+			{Username: testUserBob, Name: testUserBobName, State: domain.ReviewerNotStarted},
+		},
 	}
 
 	adapter := New(client, Config{Sources: []mrsvc.Source{{Type: mrsvc.SourceTypeUser, IDs: []string{testUserPriya}}}})
@@ -489,7 +493,7 @@ func TestFetchAll_ForceStale_OverridesCacheHit(t *testing.T) {
 
 	updatedAt, err := time.Parse(time.RFC3339, sharedMR.UpdatedAt)
 	require.NoError(t, err)
-	cached := domain.MergeRequest{ProjectID: 123, IID: 42, UpdatedAt: updatedAt}
+	cached := domain.MergeRequest{ProjectID: 123, IID: 42, UpdatedAt: updatedAt, NonDraftSince: updatedAt}
 
 	adapter := New(client, Config{Sources: []mrsvc.Source{{Type: mrsvc.SourceTypeUser, IDs: []string{testUserPriya}}}})
 	mrs, errs := adapter.FetchAll(context.Background(), mrsvc.FetchOptions{

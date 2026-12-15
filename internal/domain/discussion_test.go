@@ -53,14 +53,14 @@ func TestDeriveReviewerInfos_SingleReviewer(t *testing.T) {
 			name: "re-review after comment → re-review requested",
 			events: []DiscussionEvent{
 				{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT1},
-				{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT2},
+				{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT2},
 			},
 			wantState: ReviewerReReviewRequested,
 		},
 		{
 			name: "comment after re-review → still commented",
 			events: []DiscussionEvent{
-				{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT1},
+				{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT1},
 				{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT2},
 			},
 			wantState: ReviewerCommented,
@@ -74,7 +74,7 @@ func TestDeriveReviewerInfos_SingleReviewer(t *testing.T) {
 		{
 			name:       "approved overrides re-review request",
 			approvedBy: map[string]bool{testUsername: true},
-			events:     []DiscussionEvent{{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT1}},
+			events:     []DiscussionEvent{{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT1}},
 			wantState:  ReviewerApproved,
 		},
 		{
@@ -88,7 +88,7 @@ func TestDeriveReviewerInfos_SingleReviewer(t *testing.T) {
 			// too, so a request with no prior comment must not read as a re-review.
 			name: "re-review only, never commented → not started",
 			events: []DiscussionEvent{
-				{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT1},
+				{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT1},
 			},
 			wantState: ReviewerNotStarted,
 		},
@@ -117,10 +117,10 @@ func TestDeriveReviewerInfos_MultipleReviewers(t *testing.T) {
 		{Username: testOther, Name: "Bob"},
 	}
 	events := []DiscussionEvent{
-		{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT1},
+		{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT1},
 		{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT2},
 		{AuthorUsername: testOther, Kind: KindComment, Timestamp: evT1},
-		{AuthorUsername: testOther, Kind: KindReReviewRequest, Timestamp: evT3},
+		{AuthorUsername: testOther, Kind: KindReviewRequest, Timestamp: evT3},
 	}
 	result := DeriveReviewerInfos(reviewers, events, nil, evT0)
 
@@ -141,7 +141,7 @@ func TestDeriveReviewerInfos_MultipleReviewers(t *testing.T) {
 func TestDeriveReviewerInfos_WaitingSince_ReReviewRequested(t *testing.T) {
 	events := []DiscussionEvent{
 		{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT1},
-		{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT2},
+		{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT2},
 	}
 	result := DeriveReviewerInfos(singleReviewer(), events, nil, evT0)
 	assert.Equal(t, evT2, result[0].WaitingSince, "WaitingSince should be re-review timestamp")
@@ -154,22 +154,41 @@ func TestDeriveReviewerInfos_WaitingSince_NotStarted_NoEvents(t *testing.T) {
 
 func TestDeriveReviewerInfos_WaitingSince_NotStarted_AssignmentNote(t *testing.T) {
 	events := []DiscussionEvent{
-		{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT1},
+		{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT1},
 	}
 	result := DeriveReviewerInfos(singleReviewer(), events, nil, evT0)
 	assert.Equal(t, evT1, result[0].WaitingSince, "WaitingSince should be the assignment note timestamp")
 }
 
-func TestDeriveReviewerInfos_WaitingSince_NotStarted_UsesEarliestNote(t *testing.T) {
-	// A reviewer who never commented but received repeated "requested review"
-	// notes (e.g. re-pinged before ever looking) should wait from the first
-	// such note, not the most recent one.
+func TestDeriveReviewerInfos_WaitingSince_NotStarted_UsesLatestRequest(t *testing.T) {
 	events := []DiscussionEvent{
-		{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT1},
-		{AuthorUsername: testUsername, Kind: KindReReviewRequest, Timestamp: evT3},
+		{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT3},
+		{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT1},
 	}
 	result := DeriveReviewerInfos(singleReviewer(), events, nil, evT0)
-	assert.Equal(t, evT1, result[0].WaitingSince, "WaitingSince should be the earliest note timestamp")
+	assert.Equal(t, evT3, result[0].WaitingSince)
+}
+
+func TestDeriveReviewerInfos_ReRequestAfterResolvedThread(t *testing.T) {
+	events := []DiscussionEvent{
+		{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT1},
+		{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT2, Resolved: true},
+		{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT3},
+	}
+	result := DeriveReviewerInfos(singleReviewer(), events, nil, evT0)
+	assert.Equal(t, ReviewerReReviewRequested, result[0].State)
+	assert.Equal(t, evT3, result[0].WaitingSince)
+}
+
+func TestDeriveReviewerInfos_LostApprovalIsWaitedOnFromTheLoss(t *testing.T) {
+	events := []DiscussionEvent{
+		{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT1},
+		{AuthorUsername: testUsername, Kind: KindApproval, Timestamp: evT2},
+		{AuthorUsername: testUsername, Kind: KindApprovalRevoked, Timestamp: evT3},
+	}
+	result := DeriveReviewerInfos(singleReviewer(), events, nil, evT0)
+	assert.Equal(t, ReviewerNotStarted, result[0].State)
+	assert.Equal(t, evT3, result[0].WaitingSince)
 }
 
 func TestDeriveReviewerInfos_WaitingSince_Commented(t *testing.T) {
@@ -209,19 +228,33 @@ func TestCountRoundTrips(t *testing.T) {
 			0,
 		},
 		{
-			"single re-review",
-			[]DiscussionEvent{{Kind: KindReReviewRequest}},
-			1,
+			"a first request is not a round trip, however often repeated",
+			[]DiscussionEvent{
+				{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT0},
+				{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT1},
+				{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT2},
+			},
+			0,
 		},
 		{
-			"multiple re-reviews",
+			"each request after a review",
 			[]DiscussionEvent{
-				{Kind: KindReReviewRequest},
-				{Kind: KindComment},
-				{Kind: KindReReviewRequest},
-				{Kind: KindReReviewRequest},
+				{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT0, Resolved: true},
+				{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT1},
+				{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT2},
+				{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT3},
 			},
-			3,
+			2,
+		},
+		{
+			"several people asked at once are one round trip",
+			[]DiscussionEvent{
+				{AuthorUsername: testUsername, Kind: KindComment, Timestamp: evT0},
+				{AuthorUsername: testOther, Kind: KindComment, Timestamp: evT1},
+				{AuthorUsername: testUsername, Kind: KindReviewRequest, Timestamp: evT2},
+				{AuthorUsername: testOther, Kind: KindReviewRequest, Timestamp: evT2},
+			},
+			1,
 		},
 	}
 	for _, tc := range cases {
@@ -279,7 +312,7 @@ func TestDeriveParticipants(t *testing.T) {
 	events := []DiscussionEvent{
 		{AuthorUsername: testOther, Kind: KindComment, Timestamp: evT1, Resolved: true},
 		{AuthorUsername: "carol", Kind: KindComment, Timestamp: evT1},
-		{AuthorUsername: "dave", Kind: KindReReviewRequest, Timestamp: evT1},
+		{AuthorUsername: "dave", Kind: KindReviewRequest, Timestamp: evT1},
 		{AuthorUsername: "erin", Kind: KindApproval, Timestamp: evT1},
 		{AuthorUsername: testOther, Kind: KindComment, Timestamp: evT2},
 	}

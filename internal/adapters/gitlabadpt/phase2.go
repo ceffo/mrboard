@@ -36,7 +36,7 @@ func diffGQLStage(
 		if cached, ok := cachedByKey[k]; ok && !forceStale[k] {
 			updatedAt, err := time.Parse(time.RFC3339, mr.UpdatedAt)
 			if err == nil && cached.UpdatedAt.Equal(updatedAt) &&
-				reviewerSetUnchanged(mr, cached) && approvedBySetUnchanged(mr, cached) {
+				reviewerSetUnchanged(mr, cached) && approvedBySetUnchanged(mr, cached) && draftTimeKnown(mr, cached) {
 				unchanged = append(unchanged, mr)
 				continue
 			}
@@ -65,6 +65,17 @@ func reviewerSetUnchanged(mr pkggitlab.GQLMergeRequest, cached domain.MergeReque
 		}
 	}
 	return true
+}
+
+// draftTimeKnown reports whether the cached MR recorded when it entered the
+// draft state phase 1 reports. It did not when the flag has been toggled since,
+// or when the snapshot predates the recording of these times; either way only
+// the discussions can tell.
+func draftTimeKnown(mr pkggitlab.GQLMergeRequest, cached domain.MergeRequest) bool {
+	if mr.Draft {
+		return !cached.DraftSince.IsZero()
+	}
+	return !cached.NonDraftSince.IsZero()
 }
 
 // approvedBySetUnchanged reports whether the phase-1 GraphQL MR's live

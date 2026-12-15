@@ -1,6 +1,7 @@
 package gitlabadpt
 
 import (
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,28 +24,65 @@ const (
 	ruleTypeRegular    = "regular"
 	gqlRuleTypeRegular = "REGULAR"
 
-	// reReviewPrefix is the system note body prefix GitLab emits when an author
-	// re-requests review from a specific reviewer.
-	reReviewPrefix = "requested review from @"
+	// GitLab system note bodies. The trailing text varies (several usernames, a
+	// commit SHA), so all but approvedBody and unapprovedBody are prefixes.
+	approvedBody          = "approved this merge request"
+	unapprovedBody        = "unapproved this merge request"
+	reviewRequestPrefix   = "requested review from @"
+	reviewRemovalInfix    = "removed review request for @"
+	approvalsResetPrefix  = "reset approvals from @"
+	reviewCommentedPrefix = "left review comments"
+	changesRequestedBody  = "requested changes"
+	markedDraftPrefix     = "marked this merge request as **draft**"
+	markedReadyPrefix     = "marked this merge request as **ready**"
 )
+
+// mentionPattern matches one @username in a system note.
+var mentionPattern = regexp.MustCompile(`@([A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?)`)
 
 // detailedMergeStatusMergeable is the GitLab detailed_merge_status value that means the MR can be merged.
 const detailedMergeStatusMergeable = "mergeable"
 
-// approvedBody is the GitLab system note body emitted when a reviewer approves.
-const approvedBody = "approved this merge request"
+// systemNoteEvents returns the review actions a system note records, one per
+// person it names; nil for a note that carries none.
+func systemNoteEvents(body, author string, t time.Time) []domain.DiscussionEvent {
+	one := func(kind domain.DiscussionEventKind, usernames ...string) []domain.DiscussionEvent {
+		var events []domain.DiscussionEvent
+		for _, u := range usernames {
+			events = append(events, domain.DiscussionEvent{AuthorUsername: u, Timestamp: t, Kind: kind})
+		}
+		return events
+	}
+	switch {
+	case body == approvedBody:
+		return one(domain.KindApproval, author)
+	case body == unapprovedBody:
+		return one(domain.KindApprovalRevoked, author)
+	case strings.HasPrefix(body, approvalsResetPrefix):
+		return one(domain.KindApprovalRevoked, mentionedUsernames(body)...)
+	case strings.HasPrefix(body, reviewCommentedPrefix), strings.HasPrefix(body, changesRequestedBody):
+		return one(domain.KindReviewSubmitted, author)
+	case strings.HasPrefix(body, markedDraftPrefix):
+		return one(domain.KindMarkedDraft, author)
+	case strings.HasPrefix(body, markedReadyPrefix):
+		return one(domain.KindMarkedReady, author)
+	}
+	return one(domain.KindReviewRequest, requestedReviewers(body)...)
+}
 
-// systemNoteEvent classifies a system note, or reports false for one that
-// carries no review action.
-func systemNoteEvent(body, author string, t time.Time) (domain.DiscussionEvent, bool) {
-	switch body {
-	case approvedBody:
-		return domain.DiscussionEvent{AuthorUsername: author, Timestamp: t, Kind: domain.KindApproval}, true
+// noteEvents returns the review actions of one note. An approver-ledger entry
+// (docs/adr/0014) is written by mrboard on its user's behalf, so it is not a
+// comment of theirs.
+func noteEvents(body, author string, system, resolved bool, t time.Time) []domain.DiscussionEvent {
+	if system {
+		return systemNoteEvents(body, author, t)
 	}
-	if username := extractReReviewUsername(body); username != "" {
-		return domain.DiscussionEvent{AuthorUsername: username, Timestamp: t, Kind: domain.KindReReviewRequest}, true
+	if _, isClaim := domain.ParseApproverClaim(body); isClaim {
+		return nil
 	}
-	return domain.DiscussionEvent{}, false
+	return []domain.DiscussionEvent{{
+		AuthorUsername: author, Timestamp: t, Kind: domain.KindComment, Resolved: resolved,
+	}}
 }
 
 // normalizeDiscussionEventsREST converts REST discussions to domain.DiscussionEvents.
@@ -58,20 +96,8 @@ func normalizeDiscussionEventsREST(discussions []*gl.Discussion) []domain.Discus
 			if note.CreatedAt == nil {
 				continue
 			}
-			t := *note.CreatedAt
-			if note.System {
-				if e, ok := systemNoteEvent(note.Body, note.Author.Username, t); ok {
-					e.Resolved = resolved
-					events = append(events, e)
-				}
-				continue
-			}
-			events = append(events, domain.DiscussionEvent{
-				AuthorUsername: note.Author.Username,
-				Timestamp:      t,
-				Kind:           domain.KindComment,
-				Resolved:       resolved,
-			})
+			events = append(events,
+				noteEvents(note.Body, note.Author.Username, note.System, resolved, *note.CreatedAt)...)
 		}
 	}
 	return events
@@ -91,22 +117,53 @@ func normalizeDiscussionEventsGQL(discussions []pkggitlab.GQLDiscussion) []domai
 			if err != nil {
 				continue
 			}
-			if note.System {
-				if e, ok := systemNoteEvent(note.Body, note.Author.Username, t); ok {
-					e.Resolved = resolved
-					events = append(events, e)
-				}
-				continue
-			}
-			events = append(events, domain.DiscussionEvent{
-				AuthorUsername: note.Author.Username,
-				Timestamp:      t,
-				Kind:           domain.KindComment,
-				Resolved:       resolved,
-			})
+			events = append(events, noteEvents(note.Body, note.Author.Username, note.System, resolved, t)...)
 		}
 	}
 	return events
+}
+
+// setLedgerApproverTimes dates mr's reviewers from the MR's approver ledger.
+func setLedgerApproverTimes(mr *domain.MergeRequest, claims []domain.ApproverClaim) {
+	since := domain.ApproversSince(claims)
+	for i := range mr.Reviewers {
+		mr.Reviewers[i].ApproverSince = since[mr.Reviewers[i].Username]
+	}
+}
+
+// ledgerClaimsREST returns the approver-ledger entries among discussions.
+func ledgerClaimsREST(discussions []*gl.Discussion) []domain.ApproverClaim {
+	var claims []domain.ApproverClaim
+	for _, d := range discussions {
+		for _, n := range d.Notes {
+			if n.System || n.CreatedAt == nil {
+				continue
+			}
+			if c, ok := domain.ParseApproverClaim(n.Body); ok {
+				c.ID, c.At = n.ID, *n.CreatedAt
+				claims = append(claims, c)
+			}
+		}
+	}
+	return claims
+}
+
+// ledgerClaimsGQL is ledgerClaimsREST for the GraphQL read, which carries no note IDs.
+func ledgerClaimsGQL(discussions []pkggitlab.GQLDiscussion) []domain.ApproverClaim {
+	var claims []domain.ApproverClaim
+	for _, d := range discussions {
+		for _, n := range d.Notes.Nodes {
+			at, err := time.Parse(time.RFC3339, n.CreatedAt)
+			if n.System || err != nil {
+				continue
+			}
+			if c, ok := domain.ParseApproverClaim(n.Body); ok {
+				c.At = at
+				claims = append(claims, c)
+			}
+		}
+	}
+	return claims
 }
 
 // threadState holds the resolution flags from the first note of a discussion thread.
@@ -175,13 +232,24 @@ func DeriveReviewerStates(
 	return domain.DeriveReviewerInfos(refs, normalizeDiscussionEventsREST(discussions), approvedBy, mrCreatedAt)
 }
 
-func extractReReviewUsername(body string) string {
-	if !strings.HasPrefix(body, reReviewPrefix) {
-		return ""
+// requestedReviewers returns the usernames a review-request note asks, leaving
+// out those the same note removes ("requested review from @a and removed
+// review request for @b"); nil for any other note.
+func requestedReviewers(body string) []string {
+	if !strings.HasPrefix(body, reviewRequestPrefix) {
+		return nil
 	}
-	username := strings.TrimPrefix(body, reReviewPrefix)
-	username = strings.TrimRight(username, " \t\n\r")
-	return username
+	asked, _, _ := strings.Cut(body, reviewRemovalInfix)
+	return mentionedUsernames(asked)
+}
+
+// mentionedUsernames returns every @username in body, in order.
+func mentionedUsernames(body string) []string {
+	var usernames []string
+	for _, m := range mentionPattern.FindAllStringSubmatch(body, -1) {
+		usernames = append(usernames, m[1])
+	}
+	return usernames
 }
 
 // approverRulesFromRESTRules returns the regular approval rules, with the
@@ -335,10 +403,10 @@ func MapMR(
 	domainMR.DetailedMergeStatus = mr.DetailedMergeStatus
 	domainMR.Phase = domain.ClassifyPhase(
 		mr.Draft, mr.DetailedMergeStatus == detailedMergeStatusMergeable, domainMR.Reviewers)
-	domainMR.WaitingSince = domain.DeriveWaitingSince(domainMR.Phase, domainMR.Reviewers, mrCreatedAt)
-	if domainMR.Phase == domain.PhaseReadyToMerge {
-		domainMR.ReadyToMergeSince = deriveReadyToMergeSince(domainMR.Reviewers)
-	}
+	draftSince, readySince := domain.DraftTimes(events, mrCreatedAt)
+	domainMR.SetDraftTimes(mr.Draft, draftSince, readySince)
+	setLedgerApproverTimes(&domainMR, ledgerClaimsREST(discussions))
+	domainMR.DeriveTimes()
 
 	return domainMR
 }
@@ -460,10 +528,10 @@ func MapMRFromGraphQL(mr pkggitlab.GQLMergeRequest) domain.MergeRequest {
 	domainMR.DetailedMergeStatus = strings.ToLower(mr.DetailedMergeStatus)
 	isMergeable := domainMR.DetailedMergeStatus == detailedMergeStatusMergeable
 	domainMR.Phase = domain.ClassifyPhase(mr.Draft, isMergeable, domainMR.Reviewers)
-	domainMR.WaitingSince = domain.DeriveWaitingSince(domainMR.Phase, domainMR.Reviewers, createdAt)
-	if domainMR.Phase == domain.PhaseReadyToMerge {
-		domainMR.ReadyToMergeSince = deriveReadyToMergeSince(domainMR.Reviewers)
-	}
+	draftSince, readySince := domain.DraftTimes(events, createdAt)
+	domainMR.SetDraftTimes(mr.Draft, draftSince, readySince)
+	setLedgerApproverTimes(&domainMR, ledgerClaimsGQL(mr.Discussions.Nodes))
+	domainMR.DeriveTimes()
 
 	return domainMR
 }
@@ -473,14 +541,14 @@ func MapMRFromGraphQL(mr pkggitlab.GQLMergeRequest) domain.MergeRequest {
 // and the live approvedBy set matched the cache), per docs/adr/0005 "What the
 // cache is allowed to answer for": the cached MR answers only for the
 // discussion-derived fields (Reviewers, OpenThreads, RoundTripCount,
-// Participants) — no
+// Participants, draft toggle times) — no
 // discussions were fetched, so there is no fresher data for them. Every other
 // field is phase-1's freshly-fetched value, including DetailedMergeStatus,
 // which is not covered by updatedAt and can silently change (mergeable ->
 // conflict) without a discussions fetch. IsApprover and Approvers are
 // recomputed from phase-1's always-fresh approvalState.rules — that resolver
-// deliberately isn't cached (see the ADR) — but reviewer State/WaitingSince/
-// ApprovedAt come from cached: GitLab does not reliably bump updatedAt on
+// deliberately isn't cached (see the ADR) — but reviewer State and the
+// recorded times come from cached: GitLab does not reliably bump updatedAt on
 // every discussion-affecting event (approvals notably do not move it), so
 // diffGQLStage cross-checks approvedBy independently before calling this;
 // that combination is what makes reusing the cached reviewer state safe here.
@@ -522,10 +590,8 @@ func MergeMRFromGraphQL(mr pkggitlab.GQLMergeRequest, cached domain.MergeRequest
 	domainMR.DetailedMergeStatus = strings.ToLower(mr.DetailedMergeStatus)
 	isMergeable := domainMR.DetailedMergeStatus == detailedMergeStatusMergeable
 	domainMR.Phase = domain.ClassifyPhase(mr.Draft, isMergeable, domainMR.Reviewers)
-	domainMR.WaitingSince = domain.DeriveWaitingSince(domainMR.Phase, domainMR.Reviewers, createdAt)
-	if domainMR.Phase == domain.PhaseReadyToMerge {
-		domainMR.ReadyToMergeSince = deriveReadyToMergeSince(domainMR.Reviewers)
-	}
+	domainMR.SetDraftTimes(mr.Draft, cached.DraftSince, cached.NonDraftSince)
+	domainMR.DeriveTimes()
 
 	return domainMR
 }
@@ -534,18 +600,6 @@ func MergeMRFromGraphQL(mr pkggitlab.GQLMergeRequest, cached domain.MergeRequest
 // phase-1 GraphQL MR, for diffing against a previous snapshot.
 func gqlMRKey(mr pkggitlab.GQLMergeRequest) mrKey {
 	return mrKey{ProjectID: parseGIDNumericSafe(mr.Project.ID), IID: parseIIDSafe(mr.IID)}
-}
-
-// deriveReadyToMergeSince returns the latest approval timestamp, used as a
-// proxy for when the MR became ready to merge.
-func deriveReadyToMergeSince(reviewers []domain.ReviewerInfo) time.Time {
-	var latest time.Time
-	for _, r := range reviewers {
-		if r.State == domain.ReviewerApproved && r.ApprovedAt.After(latest) {
-			latest = r.ApprovedAt
-		}
-	}
-	return latest
 }
 
 // parseGIDNumericSafe extracts the trailing numeric ID from a GitLab global ID

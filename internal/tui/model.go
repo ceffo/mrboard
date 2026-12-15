@@ -1604,7 +1604,7 @@ func (m Model) handleCommandRefresh(msg commandRefreshResultMsg) (tea.Model, tea
 	if msg.MR.Merged() {
 		m.allMRs = slices.Delete(slices.Clone(m.allMRs), idx, idx+1)
 	} else {
-		m.allMRs[idx] = keepDiffStats(m.allMRs[idx], msg.MR)
+		m.allMRs[idx] = landSingleMR(m.allMRs[idx], msg.MR)
 	}
 	m.dirty.Mark(msg.Key, msg.FetchStartedAt)
 	m.applyMRFilter()
@@ -1780,7 +1780,7 @@ func (m Model) handleReviewersSaved(msg ReviewersSavedMsg) (tea.Model, tea.Cmd) 
 	for i, mr := range m.allMRs {
 		if mr.ProjectID == updatedMR.ProjectID && mr.IID == updatedMR.IID {
 			approversBefore = mr.Approvers
-			updatedMR = keepDiffStats(mr, updatedMR)
+			updatedMR = landSingleMR(mr, updatedMR)
 			m.allMRs[i] = updatedMR
 			break
 		}
@@ -2286,7 +2286,7 @@ func (m Model) handleUndraftResult(msg UndraftResultMsg) (tea.Model, tea.Cmd) {
 	updatedMR := msg.MR
 	for i, mr := range m.allMRs {
 		if mr.ProjectID == updatedMR.ProjectID && mr.IID == updatedMR.IID {
-			updatedMR = keepDiffStats(mr, updatedMR)
+			updatedMR = landSingleMR(mr, updatedMR)
 			m.allMRs[i] = updatedMR
 			break
 		}

@@ -490,3 +490,23 @@ func TestClaim_LedgerFromThePreviousVersion_UnchangedMR_WritesNothing(t *testing
 		})
 	}
 }
+
+func TestClaim_FirstEntryRecordsThePriorOnlyWhenTheChangeWasSeen(t *testing.T) {
+	for name, discovered := range map[string]bool{"seen": false, "discovered": true} {
+		t.Run(name, func(t *testing.T) {
+			c := newFakeLedgerClient(testUserAlice, testUserBob)
+			a := &GitLabAdapter{client: c}
+			req := claimReq([]string{testUserAlice, testUserBob}, []string{testUserAlice})
+			req.Discovered = discovered
+
+			_, err := a.Claim(context.Background(), req)
+
+			require.NoError(t, err)
+			require.Len(t, c.claims(), 1)
+			assert.Equal(t, !discovered, c.claims()[0].HasPrior)
+			if !discovered {
+				assert.Equal(t, []string{testUserAlice}, c.claims()[0].Prior)
+			}
+		})
+	}
+}

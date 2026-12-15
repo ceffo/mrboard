@@ -226,7 +226,7 @@ func sortedMRs(mrs []domain.MergeRequest, field string, desc bool) []domain.Merg
 			aa, ba := a.AuthorUsername(), b.AuthorUsername()
 			less, equal = aa < ba, aa == ba
 		case "age":
-			less, equal = b.CreatedAt.Before(a.CreatedAt), a.CreatedAt.Equal(b.CreatedAt)
+			less, equal = b.OpenSince().Before(a.OpenSince()), a.OpenSince().Equal(b.OpenSince())
 		default: // "repo_iid"
 			if a.ProjectPath != b.ProjectPath {
 				less = a.ProjectPath < b.ProjectPath
