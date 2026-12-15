@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/ceffo/mrboard/internal/domain"
 	"github.com/ceffo/mrboard/internal/domain/service/mrsvc"
@@ -100,4 +102,36 @@ func TestRenderLoad_ZeroStylesEmitNoEscapeCodes(t *testing.T) {
 
 	assert.NotContains(t, RenderLoad(load, testSprint, Styles{}), "\x1b[")
 	assert.Contains(t, RenderLoad(load, testSprint, NewLoadStyles("", "dark")), "\x1b[")
+}
+
+// TestRenderLoad_ColumnsLineUpAcrossGroups checks every MR line starts each column at the
+// same place, whatever group it sits in, and that the line names the MR's author.
+func TestRenderLoad_ColumnsLineUpAcrossGroups(t *testing.T) {
+	short := loadLine(1, 5, testAda, mrsvc.LoadApprover{Username: testAda, InTeam: true})
+	short.MR.Author = testBob
+	long := loadLine(12345, 123456, testBob,
+		mrsvc.LoadApprover{Username: testAda, InTeam: true}, mrsvc.LoadApprover{Username: testBob, InTeam: true})
+	long.MR.Author, long.Ticket, long.Bucket, long.Merged = "a-long-author", "LONG-1234", domain.SizeBucketXL, true
+	for _, group := range []mrsvc.LoadGrouping{mrsvc.LoadByPerson, mrsvc.LoadByTicket} {
+		load := mrsvc.Load{Group: group, MRCount: 2, PopulationCount: 2, Groups: []mrsvc.LoadGroup{
+			{Key: "1", Name: "One", Lines: []mrsvc.LoadLine{short}},
+			{Key: "2", Name: "Two", Lines: []mrsvc.LoadLine{long}},
+		}}
+
+		var lines []string
+		for _, l := range strings.Split(RenderLoad(load, testSprint, Styles{}), "\n") {
+			if strings.Contains(l, "repo!") {
+				lines = append(lines, l)
+			}
+		}
+
+		require.Len(t, lines, 2)
+		assert.Contains(t, lines[0], "@"+testBob)
+		assert.Contains(t, lines[1], "@a-long-author")
+		for _, col := range []string{"@", "title"} {
+			assert.Equal(t, strings.Index(lines[0], col), strings.Index(lines[1], col), "column %q", col)
+		}
+		assert.Equal(t, strings.Index(lines[0], " 5 ")+len(" 5"), strings.Index(lines[1], "123456")+len("123456"),
+			"sizes are right-aligned")
+	}
 }

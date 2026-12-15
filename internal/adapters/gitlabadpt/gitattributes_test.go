@@ -240,3 +240,47 @@ func TestGitAttributesStage_Batches(t *testing.T) {
 	assert.Equal(t, 2, client.gitAttrsCalls)
 	assert.Len(t, client.gitAttrsReqs, pairs)
 }
+
+// TestFetchAll_GitAttributes_AnMRChangingTheFileUsesItsOwnVersion checks an MR that adds
+// markings is measured with them, while its siblings keep the target branch's.
+func TestFetchAll_GitAttributes_AnMRChangingTheFileUsesItsOwnVersion(t *testing.T) {
+	const head = "headsha"
+	marking := gqlMROnBranch("gid://gitlab/Project/1", "1", testProjectOne, testBranchMain)
+	marking.DiffHeadSHA = head
+	client := newFakeFetchClient()
+	client.userMRs[testUserPriya] = []pkggitlab.GQLMergeRequest{
+		marking, gqlMROnBranch("gid://gitlab/Project/1", "2", testProjectOne, testBranchMain),
+	}
+	client.diffStats = map[string][]pkggitlab.GQLDiffStat{
+		testProjectOne + "!1": {{Path: ".gitattributes", Additions: 1}, {Path: "gen/a.go", Additions: 500}},
+		testProjectOne + "!2": {{Path: "sub/.gitattributes", Additions: 1}},
+	}
+	client.gitAttrs = map[string]string{testProjectOne + "@" + head: testAttrsGenerated}
+	cache, _ := newTestAttrsCache(t)
+	adapter := attrsAdapter(client, cache)
+
+	mrs, errs := adapter.FetchAll(context.Background(), mrsvc.FetchOptions{})
+
+	assert.Empty(t, errs)
+	require.Len(t, mrs, 2)
+	for _, mr := range mrs {
+		size := mr.MeasureReviewSize(domain.NewSizeExclusions(false, nil, mr.GeneratedRules)).Size
+		assert.Equal(t, domain.ReviewSize{Lines: 1, Known: true}, size, "MR !%d", mr.IID)
+	}
+	assert.ElementsMatch(t, []pkggitlab.GitAttributesRequest{
+		{ProjectFullPath: testProjectOne, Ref: testBranchMain},
+		{ProjectFullPath: testProjectOne, Ref: head},
+	}, client.gitAttrsReqs, "only a change to the root file reads the head")
+
+	_, errs = adapter.FetchAll(context.Background(), mrsvc.FetchOptions{Previous: mrs})
+	assert.Empty(t, errs)
+	assert.Len(t, client.gitAttrsReqs, 2, "the head's version is cached too")
+
+	client.gitAttrsErr = errors.New("timeout")
+	mrs, errs = adapter.FetchAll(context.Background(), mrsvc.FetchOptions{Previous: mrs, Cold: true})
+	assert.Len(t, errs, 2)
+	require.Len(t, mrs, 2)
+	for _, mr := range mrs {
+		assert.False(t, mr.GeneratedRulesUnknown, "MR !%d keeps the rules recorded for the same ref", mr.IID)
+	}
+}

@@ -264,7 +264,8 @@ type ReviewSize struct {
 
 - Counted files are every file in the MR diff except those matching a built-in glob (lock files,
   `vendor/`, minified assets, generated code, ...), a `review_size.exclude` glob, or a path the
-  project's root `.gitattributes` marks `gitlab-generated` or `linguist-generated`.
+  project's root `.gitattributes` marks `gitlab-generated` or `linguist-generated` (the MR's own
+  version of the file when its diff changes it).
   `SizeExclusions.MeasureReviewSize` applies them to per-file `FileDiffStat`s; `SizeExclusionsFor`
   is the per-MR lookup shared by `mrboard fetch` and the load.
 - A **size bucket** (`SizeBucket`: S ≤ 100, M ≤ 400, L ≤ 1000, XL above, `?` unknown; thresholds
