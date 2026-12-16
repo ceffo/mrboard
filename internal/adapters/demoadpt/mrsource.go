@@ -3,6 +3,7 @@ package demoadpt
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/ceffo/mrboard/internal/domain"
@@ -87,8 +88,11 @@ func (s *mrSource) SaveApprovers(ctx context.Context, projectID, mrIID int64, us
 		usernames = append(usernames, u)
 	}
 	if !s.a.ds.mutate(key, func(mr *domain.MergeRequest) {
+		prev := *mr
+		prev.Reviewers = slices.Clone(mr.Reviewers)
 		mr.SetManagedApprovers(usernames)
 		excludeAuthor(mr)
+		mr.TrackApprovers(prev, time.Now())
 	}) {
 		return fmt.Errorf("demo: no MR %d!%d", projectID, mrIID)
 	}

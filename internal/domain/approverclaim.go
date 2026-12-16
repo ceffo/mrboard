@@ -4,9 +4,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // ApproverClaim is one entry of an MR's approver-announcement ledger: an
@@ -38,6 +40,13 @@ type ApproverClaim struct {
 	// block, which readers that predate it skip, so they fold the entry as any
 	// other.
 	Source ApproverChangeSource
+	// At is when the store recorded the entry; zero until written.
+	At time.Time
+	// Prior is the approver set the first entry of a ledger replaced, recorded
+	// on its own line like Source. HasPrior is false on later entries, whose
+	// predecessor says it, and when the writer did not see the change happen.
+	Prior    []string
+	HasPrior bool
 }
 
 const (
@@ -46,6 +55,7 @@ const (
 	claimEnd    = "<!-- /" + claimTag + " -->"
 	sourceTag   = "mrboard:approvers-source"
 	editorLine  = "<!-- " + sourceTag + " editor -->"
+	priorTag    = "mrboard:approvers-prior"
 	hashLen     = 16
 )
 
@@ -58,6 +68,9 @@ var claimPattern = regexp.MustCompile(
 
 // sourcePattern matches the source line inside a claim block.
 var sourcePattern = regexp.MustCompile(`<!-- ` + sourceTag + ` ([a-z]+) -->`)
+
+// priorPattern matches the prior-set line inside a claim block.
+var priorPattern = regexp.MustCompile(`<!-- ` + priorTag + ` set=([A-Za-z0-9._,-]*) -->`)
 
 // NormalizeApprovers returns usernames sorted and deduplicated.
 func NormalizeApprovers(usernames []string) []string {
@@ -86,6 +99,9 @@ func FormatApproverClaim(c ApproverClaim) string {
 	if c.Source == ApproverChangedByMrboard {
 		text += "\n" + editorLine
 	}
+	if c.HasPrior {
+		text += fmt.Sprintf("\n<!-- %s set=%s -->", priorTag, strings.Join(NormalizeApprovers(c.Prior), ","))
+	}
 	return fmt.Sprintf("%s released=%t silent=%t approvers=%s -->\n%s\n%s",
 		claimMarker, c.Released, c.Silent, approvers, text, claimEnd)
 }
@@ -106,7 +122,42 @@ func ParseApproverClaim(body string) (c ApproverClaim, ok bool) {
 	if src := sourcePattern.FindStringSubmatch(m[0]); src != nil && src[1] == "editor" {
 		c.Source = ApproverChangedByMrboard
 	}
+	if prior := priorPattern.FindStringSubmatch(m[0]); prior != nil {
+		c.HasPrior = true
+		if prior[1] != "" {
+			c.Prior = NormalizeApprovers(strings.Split(prior[1], ","))
+		}
+	}
 	return c, true
+}
+
+// ApproversSince returns when each member of the ledger's latest set became an
+// approver: the entry that added them to the sets recorded since. Someone
+// already in the set the ledger starts from, or whose place in it is unknown,
+// is left out.
+func ApproversSince(claims []ApproverClaim) map[string]time.Time {
+	ordered := slices.Clone(claims)
+	slices.SortStableFunc(ordered, func(a, b ApproverClaim) int { return a.At.Compare(b.At) })
+
+	// A zero time marks a member whose start is unknown.
+	current := make(map[string]time.Time)
+	for i, c := range ordered {
+		next := make(map[string]time.Time, len(c.Approvers))
+		for _, u := range c.Approvers {
+			since, member := current[u]
+			switch {
+			case member:
+				next[u] = since
+			case i == 0 && (!c.HasPrior || slices.Contains(c.Prior, u)):
+				next[u] = time.Time{}
+			default:
+				next[u] = c.At
+			}
+		}
+		current = next
+	}
+	maps.DeleteFunc(current, func(_ string, at time.Time) bool { return at.IsZero() })
+	return current
 }
 
 // ClaimLedgerState is the outcome of folding a ledger.

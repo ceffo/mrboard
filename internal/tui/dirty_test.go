@@ -64,7 +64,12 @@ func TestFetchResultMsg_DirtyGuard_PreservesLocalWriteAndIssuesTargetedRefetch(t
 	m = next.(Model)
 
 	require.Len(t, m.AllMRs(), 1)
-	assert.Equal(t, updated.Reviewers, m.AllMRs()[0].Reviewers,
+	want := updated.Reviewers[0]
+	got := m.AllMRs()[0].Reviewers
+	require.Len(t, got, 1)
+	assert.False(t, got[0].ApproverSince.Before(before), "bob became an approver with this save")
+	want.ApproverSince = got[0].ApproverSince
+	assert.Equal(t, want, got[0],
 		"the written reviewer edit must survive a landing snapshot that started before the write")
 	assert.True(t, m.IsRefreshing(), "a targeted refetch must be started immediately")
 

@@ -199,9 +199,18 @@ func TestFetchAll_GitAttributes_FailureKeepsPreviousRules(t *testing.T) {
 	rules := domain.ParseGeneratedRules(testAttrsGenerated)
 	snapshotAt := time.Date(2026, 7, 30, 0, 0, 0, 0, time.UTC)
 	previous := []domain.MergeRequest{
-		{ProjectID: 1, IID: 1, TargetBranch: testBranchMain, UpdatedAt: snapshotAt, GeneratedRules: rules},
-		{ProjectID: 1, IID: 2, TargetBranch: testBranchMain, UpdatedAt: snapshotAt, GeneratedRules: rules},
-		{ProjectID: 1, IID: 3, TargetBranch: testBranchMain, UpdatedAt: snapshotAt, GeneratedRules: rules},
+		{
+			ProjectID: 1, IID: 1, TargetBranch: testBranchMain,
+			UpdatedAt: snapshotAt, NonDraftSince: snapshotAt, GeneratedRules: rules,
+		},
+		{
+			ProjectID: 1, IID: 2, TargetBranch: testBranchMain,
+			UpdatedAt: snapshotAt, NonDraftSince: snapshotAt, GeneratedRules: rules,
+		},
+		{
+			ProjectID: 1, IID: 3, TargetBranch: testBranchMain,
+			UpdatedAt: snapshotAt, NonDraftSince: snapshotAt, GeneratedRules: rules,
+		},
 	}
 	cache, _ := newTestAttrsCache(t)
 

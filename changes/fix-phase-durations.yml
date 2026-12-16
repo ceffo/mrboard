@@ -1,0 +1,2 @@
+kind: fixed
+text: 'Waiting times now start when the turn changed hands: an approver''s timer runs from their latest review request or from when they became an approver, never while the MR is a draft. A card''s age restarts when the MR enters or leaves draft, and `mrboard fetch` reports a correct `time_in_phase` in every phase.'

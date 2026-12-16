@@ -3,6 +3,7 @@ package domain
 import (
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -302,4 +303,66 @@ func TestNewApproverChange(t *testing.T) {
 	assert.True(t, NewApproverChange([]string{"a"}, []string{"a"}, ApproverChangedElsewhere).Empty())
 	assert.Equal(t, []string{"a"}, NewApproverChange(nil, []string{"a"}, ApproverChangedElsewhere).Gained)
 	assert.Equal(t, []string{"a"}, NewApproverChange([]string{"a"}, nil, ApproverChangedElsewhere).Lost)
+}
+
+func TestApproverClaim_PriorRoundTrip(t *testing.T) {
+	for name, in := range map[string]ApproverClaim{
+		"none":  {Approvers: []string{testUsername}},
+		"empty": {Approvers: []string{testUsername}, HasPrior: true},
+		"set":   {Approvers: []string{testUsername}, HasPrior: true, Prior: []string{testOther}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := FormatApproverClaim(in)
+			got, ok := ParseApproverClaim(body)
+			require.True(t, ok)
+			assert.Equal(t, in, got)
+			assert.Equal(t, body, releasedClaimPattern.FindString(body), "one block to released readers")
+		})
+	}
+}
+
+func TestApproversSince(t *testing.T) {
+	at := func(when time.Time, approvers ...string) ApproverClaim {
+		return ApproverClaim{Approvers: approvers, At: when}
+	}
+	first := func(when time.Time, prior []string, approvers ...string) ApproverClaim {
+		c := at(when, approvers...)
+		c.HasPrior, c.Prior = true, prior
+		return c
+	}
+	release := at(evT2, testUsername)
+	release.Released = true
+	cases := []struct {
+		name   string
+		claims []ApproverClaim
+		want   map[string]time.Time
+	}{
+		{"empty ledger", nil, map[string]time.Time{}},
+		{"first entry without a prior set dates no one", []ApproverClaim{at(evT1, testUsername)}, map[string]time.Time{}},
+		{
+			"first entry dates those it added",
+			[]ApproverClaim{first(evT1, []string{testOther}, testOther, testUsername)},
+			map[string]time.Time{testUsername: evT1},
+		},
+		{
+			"staying keeps the date, joining sets it",
+			[]ApproverClaim{at(evT2, testUsername, testOther), first(evT1, nil, testUsername)},
+			map[string]time.Time{testUsername: evT1, testOther: evT2},
+		},
+		{
+			"leaving and coming back restarts it",
+			[]ApproverClaim{first(evT1, nil, testUsername), at(evT2, testOther), at(evT3, testUsername)},
+			map[string]time.Time{testUsername: evT3},
+		},
+		{
+			"a released announcement is not a departure",
+			[]ApproverClaim{first(evT1, nil, testUsername), release, at(evT3, testUsername)},
+			map[string]time.Time{testUsername: evT1},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, ApproversSince(tc.claims))
+		})
+	}
 }

@@ -406,7 +406,7 @@ func buildMR(
 		}
 		reviewers = append(reviewers, domain.ReviewerInfo{
 			Username: p.Username, Name: p.Name, State: state,
-			WaitingSince: waiting, ApprovedAt: approved, IsApprover: fr.Approver,
+			ReviewDueSince: waiting, ReviewedAt: waiting, ApprovedAt: approved, IsApprover: fr.Approver,
 		})
 	}
 
@@ -525,17 +525,7 @@ func lockApprovers(mr *domain.MergeRequest) {
 func applyDerivedFields(mr *domain.MergeRequest, draft bool) {
 	mr.Participants = deriveParticipants(*mr)
 	mr.Phase = domain.ClassifyPhase(draft, mr.DetailedMergeStatus == "mergeable", mr.Reviewers)
-	mr.WaitingSince = domain.DeriveWaitingSince(mr.Phase, mr.Reviewers, mr.CreatedAt)
-	mr.ReadyToMergeSince = time.Time{}
-	if mr.Phase == domain.PhaseReadyToMerge {
-		var latest time.Time
-		for _, r := range mr.Reviewers {
-			if r.State == domain.ReviewerApproved && r.ApprovedAt.After(latest) {
-				latest = r.ApprovedAt
-			}
-		}
-		mr.ReadyToMergeSince = latest
-	}
+	mr.DeriveTimes()
 }
 
 // deriveParticipants returns mr's participants: those it already records, plus

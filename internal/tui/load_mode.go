@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -245,6 +246,14 @@ func (m Model) loadHeader() headerWidget {
 	h.SetCount(load.MRCount, load.PopulationCount)
 	h.SetFilterState(load.PopulationCount, state)
 	return h
+}
+
+// landSingleMR prepares updated, read on its own, to replace old on the board:
+// such a read knows nothing of what earlier fetches recorded.
+func landSingleMR(old, updated domain.MergeRequest) domain.MergeRequest {
+	updated.Reviewers = slices.Clone(updated.Reviewers)
+	updated.TrackApprovers(old, time.Now())
+	return keepDiffStats(old, updated)
 }
 
 // keepDiffStats carries the size inputs of old into updated when updated

@@ -67,8 +67,8 @@ team" action.
 | `current_user` | — | Your GitLab username. Highlights your MRs, enables the "my view" toggle, and lists the MRs assigned to you in any project (settings General tab, on by default) |
 | `excluded_authors` | — | Usernames whose MRs are dropped entirely (bots, etc.) |
 | `refresh_interval` | `60s` | Background auto-refresh cadence. `0` disables it; manual refresh always works |
-| `lifetime_warn_after` | `72h` | MR age at which the card's age turns amber |
-| `lifetime_error_after` | `120h` | MR age at which it turns red |
+| `lifetime_warn_after` | `72h` | Time since the MR last entered or left draft at which the card's age turns amber |
+| `lifetime_error_after` | `120h` | Same, at which it turns red |
 | `log.path` | — | Log file. Omit to disable file logging |
 | `log.level` | `info` | `debug` \| `info` \| `warn` \| `error` |
 
@@ -155,7 +155,9 @@ through mrboard or outside it (a GitLab rule or an edit by hand). A change that 
 rules announces nothing. An MR whose approvers have not changed since mrboard first saw
 it gets no note;
 `new_mr_window` is how recent an MR must be for its first approver set to count as news. Each
-ledger note emails the MR's participants like any comment would. See
+ledger note emails the MR's participants like any comment would. The notes also date when someone
+became an approver, so every instance starts their waiting time at the same moment
+([adr/0021-phase-and-reviewer-timers.md](adr/0021-phase-and-reviewer-timers.md)). See
 [adr/0014-approver-change-announcements.md](adr/0014-approver-change-announcements.md).
 
 ## External commands

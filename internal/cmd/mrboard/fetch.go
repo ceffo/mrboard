@@ -284,7 +284,7 @@ type mrJSON struct {
 	Author            string         `json:"author"`
 	ReviewerStates    []reviewerJSON `json:"reviewer_states"`
 	ApprovalsRequired int            `json:"approvals_required"`
-	TimeInPhase       string         `json:"time_in_phase"`
+	TimeInPhase       *string        `json:"time_in_phase"`
 	TimeOpen          string         `json:"time_open"`
 	// MergedAt is null for an open MR; RFC 3339 for a merged one (--merged-since).
 	MergedAt     *string           `json:"merged_at"`
@@ -320,13 +320,29 @@ type reviewerJSON struct {
 	Username   string `json:"username"`
 	State      string `json:"state"`
 	IsApprover bool   `json:"is_approver"`
+	// WaitingSince is when State began; null for an approved reviewer.
+	WaitingSince *string `json:"waiting_since"`
 }
 
 func mergedAtJSON(mr domain.MergeRequest) *string {
-	if !mr.Merged() {
+	return timeJSON(mr.MergedAt)
+}
+
+// timeJSON formats t as RFC 3339, or null when it is unknown.
+func timeJSON(t time.Time) *string {
+	if t.IsZero() {
 		return nil
 	}
-	s := mr.MergedAt.Format(time.RFC3339)
+	s := t.Format(time.RFC3339)
+	return &s
+}
+
+// durationSinceJSON formats the time elapsed since t, or null when it is unknown.
+func durationSinceJSON(t, now time.Time) *string {
+	if t.IsZero() {
+		return nil
+	}
+	s := domain.FormatDuration(now.Sub(t))
 	return &s
 }
 
@@ -338,9 +354,10 @@ func toMRJSON(mr domain.MergeRequest, currentUser string, sizing sizeOptions) mr
 			approvalsRequired++
 		}
 		reviewers = append(reviewers, reviewerJSON{
-			Username:   r.Username,
-			State:      r.State.String(),
-			IsApprover: r.IsApprover,
+			Username:     r.Username,
+			State:        r.State.String(),
+			IsApprover:   r.IsApprover,
+			WaitingSince: timeJSON(r.WaitingSince),
 		})
 	}
 	roles := append([]domain.Role{}, mr.RolesOf(currentUser)...)
@@ -379,8 +396,8 @@ func toMRJSON(mr domain.MergeRequest, currentUser string, sizing sizeOptions) mr
 		Author:            mr.Author,
 		ReviewerStates:    reviewers,
 		ApprovalsRequired: approvalsRequired,
-		TimeInPhase:       domain.FormatDuration(now.Sub(mr.WaitingSince)),
-		TimeOpen:          domain.FormatDuration(now.Sub(mr.CreatedAt)),
+		TimeInPhase:       durationSinceJSON(mr.PhaseSince(), now),
+		TimeOpen:          domain.FormatDuration(now.Sub(mr.OpenSince())),
 		MergedAt:          mergedAtJSON(mr),
 		RoundTrips:        mr.RoundTripCount,
 		Participants:      participants,

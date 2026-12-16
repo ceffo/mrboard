@@ -354,6 +354,7 @@ func (a *GitLabAdapter) enrichStage(
 	}
 	wg.Wait()
 
+	now := time.Now()
 	var mrs []domain.MergeRequest
 	var errs []error
 	for _, r := range results {
@@ -361,6 +362,9 @@ func (a *GitLabAdapter) enrichStage(
 			logger.Error("gitlab: enrich MR failed", "error", r.err)
 			errs = append(errs, r.err)
 			continue
+		}
+		if prev, ok := cachedByKey[r.mr.Key()]; ok {
+			r.mr.TrackApprovers(prev, now)
 		}
 		mrs = append(mrs, r.mr)
 	}

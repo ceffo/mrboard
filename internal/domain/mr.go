@@ -110,9 +110,20 @@ type ReviewerInfo struct {
 	Username     string
 	Name         string
 	State        ReviewerState
-	WaitingSince time.Time
+	WaitingSince time.Time // when State began, derived from the facts below (MergeRequest.DeriveTimes)
 	ApprovedAt   time.Time // zero unless State == ReviewerApproved
 	IsApprover   bool      // a required approver of the MR (MergeRequest.Approvers)
+
+	// ReviewDueSince is when the review last became theirs to do: their latest
+	// review request, or the later loss of their approval; the MR's creation
+	// when neither was recorded.
+	ReviewDueSince time.Time
+	// ReviewedAt is their latest comment or submitted review; zero when none.
+	ReviewedAt time.Time
+	// ApproverSince is when they became an approver, from the approver ledger
+	// (ApproversSince) or else from comparing reads (MergeRequest.TrackApprovers);
+	// zero when neither saw it happen.
+	ApproverSince time.Time
 }
 
 // WaitsOnAuthor reports whether the reviewer handed the ball to the author:
@@ -193,9 +204,10 @@ type MergeRequest struct {
 
 	CreatedAt         time.Time
 	UpdatedAt         time.Time // GitLab's updated_at; bumped on notes, approvals, reviewer changes, title/draft edits
-	NonDraftSince     time.Time
-	WaitingSince      time.Time
-	ReadyToMergeSince time.Time
+	DraftSince        time.Time // when it last became a draft; zero unless it is one
+	NonDraftSince     time.Time // when it last left draft, or CreatedAt; zero for a draft
+	WaitingSince      time.Time // see DeriveWaitingSince
+	ReadyToMergeSince time.Time // zero unless Phase == PhaseReadyToMerge
 
 	OpenThreads    int
 	RoundTripCount int
@@ -314,9 +326,9 @@ func ClassifyPhase(draft bool, _ bool, reviewers []ReviewerInfo) MRPhase {
 
 // DeriveWaitingSince computes MergeRequest.WaitingSince for a given phase, per
 // docs/domain-model.md: NeedsAuthorAction tracks the latest reviewer comment;
-// NeedsReview tracks the latest re-review request, falling back to the MR's
-// creation time if none has occurred. Other phases have no WaitingSince.
-func DeriveWaitingSince(phase MRPhase, reviewers []ReviewerInfo, createdAt time.Time) time.Time {
+// NeedsReview tracks the latest re-review request, falling back to openedAt,
+// when the MR became reviewable. Other phases have no WaitingSince.
+func DeriveWaitingSince(phase MRPhase, reviewers []ReviewerInfo, openedAt time.Time) time.Time {
 	switch phase {
 	case PhaseNeedsAuthorAction:
 		var since time.Time
@@ -327,7 +339,7 @@ func DeriveWaitingSince(phase MRPhase, reviewers []ReviewerInfo, createdAt time.
 		}
 		return since
 	case PhaseNeedsReview:
-		since := createdAt
+		since := openedAt
 		for _, r := range reviewers {
 			if r.State == ReviewerReReviewRequested && r.WaitingSince.After(since) {
 				since = r.WaitingSince

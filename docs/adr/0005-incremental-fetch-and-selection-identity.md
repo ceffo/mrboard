@@ -141,6 +141,9 @@ cached MR's, as a set. It costs nothing, since phase 1 already returns `reviewer
 name } }`, and either signal moving forces the phase-2 refetch. It guards what the board displays;
 the write-time re-read in `docs/adr/0009` and `docs/adr/0008` is what guards GitLab.
 
+Amended by [ADR-0021](0021-phase-and-reviewer-timers.md): the cached MR must also have recorded when
+it entered its live draft state (`draftTimeKnown`), since only its discussions can tell.
+
 This is the same class of gap the next section's `resolvedDiscussionsCount`/
 `resolvableDiscussionsCount` scalars were added to eventually close for thread resolution — that
 work was never finished into an actual second cache-invalidation signal, so a discussion resolved

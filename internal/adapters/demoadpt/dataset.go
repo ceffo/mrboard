@@ -187,7 +187,7 @@ func (d *dataset) reviewersFromIDs(existing []domain.ReviewerInfo, userIDs []int
 		}
 		out = append(out, domain.ReviewerInfo{
 			Username: p.Username, Name: p.Name,
-			State: domain.ReviewerNotStarted, WaitingSince: time.Now(),
+			State: domain.ReviewerNotStarted, ReviewDueSince: time.Now(),
 		})
 	}
 	return out

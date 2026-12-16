@@ -79,7 +79,7 @@ or requested changes on it. Independently of the view, an unfocused card whose t
 warning-colored border: you owe a review, or you own the MR and a reviewer handed it back or it is
 approved. Drafts never ask for attention.
 
-Card ages turn amber after `lifetime_warn_after` (72h) and red after `lifetime_error_after`
+A card's age restarts when its MR enters or leaves draft. Ages turn amber after `lifetime_warn_after` (72h) and red after `lifetime_error_after`
 (120h).
 
 ## Keys

@@ -1,6 +1,7 @@
 package gitlabadpt
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ceffo/mrboard/internal/domain"
+	"github.com/ceffo/mrboard/internal/domain/service/mrsvc"
 	pkggitlab "github.com/ceffo/mrboard/pkg/gitlab"
 )
 
@@ -77,7 +79,9 @@ func withLiveReviewers(mr pkggitlab.GQLMergeRequest, usernames ...string) pkggit
 func cachedMRWithReviewers(
 	projectID, iid int, updatedAt time.Time, reviewers ...domain.ReviewerInfo,
 ) domain.MergeRequest {
-	return domain.MergeRequest{ProjectID: projectID, IID: iid, UpdatedAt: updatedAt, Reviewers: reviewers}
+	return domain.MergeRequest{
+		ProjectID: projectID, IID: iid, UpdatedAt: updatedAt, NonDraftSince: updatedAt, Reviewers: reviewers,
+	}
 }
 
 func TestDiffGQLStage_MatchingUpdatedAtAndApprovedByIsUnchanged(t *testing.T) {
@@ -151,4 +155,61 @@ func TestDiffGQLStage_ReviewerChangeWithUnchangedUpdatedAtIsStillChanged(t *test
 			assert.Len(t, changed, 1, "reviewer set differs from cache: must refetch")
 		})
 	}
+}
+
+func TestDiffGQLStage_UnknownDraftTimeIsChanged(t *testing.T) {
+	updatedAt := time.Date(2026, 9, 10, 14, 54, 48, 0, time.UTC)
+	cases := []struct {
+		name          string
+		draft         bool
+		cached        domain.MergeRequest
+		wantUnchanged int
+	}{
+		{"snapshot without draft times", false, domain.MergeRequest{}, 0},
+		{"drafted since the snapshot", true, domain.MergeRequest{NonDraftSince: updatedAt}, 0},
+		{"undrafted since the snapshot", false, domain.MergeRequest{DraftSince: updatedAt}, 0},
+		{"still a draft", true, domain.MergeRequest{DraftSince: updatedAt}, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			live := gqlMRWithApprovedBy("2", "858", updatedAt)
+			live.Draft = tc.draft
+			tc.cached.ProjectID, tc.cached.IID, tc.cached.UpdatedAt = 2, 858, updatedAt
+
+			unchanged, changed, _ := diffGQLStage(
+				[]pkggitlab.GQLMergeRequest{live}, []domain.MergeRequest{tc.cached}, nil)
+
+			assert.Len(t, unchanged, tc.wantUnchanged)
+			assert.Len(t, changed, 1-tc.wantUnchanged)
+		})
+	}
+}
+
+// An approval-rule edit does not move updatedAt, so a promotion is dated on a
+// cache hit, and later fetches keep the date.
+func TestFetchAll_DatesAnApproverPromotionOnce(t *testing.T) {
+	client := newFakeFetchClient()
+	live := gqlMR("gid://gitlab/Project/123", "42", "group/project")
+	live.Reviewers.Nodes = []pkggitlab.GQLReviewer{gqlReviewer(testUserBob, testUserBobName)}
+	live.ApprovalState.Rules = []pkggitlab.GQLApprovalRule{gqlApprovalRule(approversRuleName, testUserBob)}
+	client.userMRs[testUserPriya] = []pkggitlab.GQLMergeRequest{live}
+	updatedAt, err := time.Parse(time.RFC3339, live.UpdatedAt)
+	require.NoError(t, err)
+	previous := []domain.MergeRequest{cachedMRWithReviewers(123, 42, updatedAt,
+		domain.ReviewerInfo{Username: testUserBob, ReviewDueSince: updatedAt})}
+	adapter := New(client, Config{Sources: []mrsvc.Source{{Type: mrsvc.SourceTypeUser, IDs: []string{testUserPriya}}}})
+	before := time.Now()
+
+	first, errs := adapter.FetchAll(context.Background(), mrsvc.FetchOptions{Previous: previous})
+	require.Empty(t, errs)
+	require.Len(t, first, 1)
+	second, errs := adapter.FetchAll(context.Background(), mrsvc.FetchOptions{Previous: first})
+	require.Empty(t, errs)
+	require.Len(t, second, 1)
+
+	promoted := first[0].Reviewers[0]
+	assert.False(t, promoted.ApproverSince.Before(before))
+	assert.Equal(t, promoted.ApproverSince, promoted.WaitingSince)
+	assert.Equal(t, promoted, second[0].Reviewers[0], "the date is set once")
+	assert.Zero(t, client.batchCalls)
 }

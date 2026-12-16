@@ -276,3 +276,26 @@ func TestToMRJSON_LaneAndParticipants(t *testing.T) {
 		string(reviewerView["participants"]))
 	assert.Contains(t, string(reviewerView["reviewer_states"]), `"state":"requested_changes"`)
 }
+
+func TestToMRJSON_Times(t *testing.T) {
+	requested := time.Now().Add(-3*time.Hour - time.Minute)
+	mr := domain.MergeRequest{
+		Phase: domain.PhaseDraft, CreatedAt: requested, DraftSince: time.Now().Add(-time.Hour - time.Minute),
+		Reviewers: []domain.ReviewerInfo{
+			{Username: "alice", WaitingSince: requested},
+			{Username: "bob", State: domain.ReviewerApproved},
+		},
+	}
+
+	got := toMRJSON(mr, "", sizeOptions{})
+
+	require.NotNil(t, got.TimeInPhase)
+	assert.Equal(t, "1h 1m", *got.TimeInPhase)
+	require.Len(t, got.ReviewerStates, 2)
+	require.NotNil(t, got.ReviewerStates[0].WaitingSince)
+	assert.Equal(t, requested.Format(time.RFC3339), *got.ReviewerStates[0].WaitingSince)
+	assert.Nil(t, got.ReviewerStates[1].WaitingSince)
+
+	mr.Phase = domain.PhaseReadyToMerge
+	assert.Nil(t, toMRJSON(mr, "", sizeOptions{}).TimeInPhase, "an unknown start is null, not a huge duration")
+}

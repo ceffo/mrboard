@@ -101,11 +101,7 @@ func (c cardWidget) render() string {
 	}
 
 	var openDur time.Duration
-	base := c.mr.NonDraftSince
-	if base.IsZero() {
-		base = c.mr.CreatedAt
-	}
-	if !base.IsZero() {
+	if base := c.mr.OpenSince(); !base.IsZero() {
 		openDur = now.Sub(base)
 	}
 
